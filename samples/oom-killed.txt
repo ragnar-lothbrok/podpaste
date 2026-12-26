@@ -1,0 +1,56 @@
+Name:         search-7f6d9c5b4-h8wzn
+Namespace:    shop
+Priority:     0
+Service Account:  default
+Node:         node-a/10.0.4.17
+Start Time:   Tue, 08 Dec 2026 10:13:58 +0000
+Labels:       app=api
+              pod-template-hash=6d5f9c7b8
+Annotations:  <none>
+Status:       Running
+IP:           10.244.1.23
+IPs:
+  IP:           10.244.1.23
+Controlled By:  ReplicaSet/search-7f6d9c5b4
+Containers:
+  search:
+    Container ID:   containerd://4f1c0e
+    Image:          registry.example.com/shop/search:4.2.0
+    Image ID:       
+    Port:           8080/TCP
+    Host Port:      0/TCP
+    State:          Waiting
+      Reason:       CrashLoopBackOff
+    Last State:     Terminated
+      Reason:       OOMKilled
+      Exit Code:    137
+      Started:      Tue, 08 Dec 2026 10:14:02 +0000
+      Finished:     Tue, 08 Dec 2026 10:14:09 +0000
+    Ready:          False
+    Restart Count:  5
+    Limits:
+      memory:  256Mi
+    Requests:
+      memory:     256Mi
+    Environment:    <none>
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-x7k2p (ro)
+Conditions:
+  Type              Status
+  Initialized       True 
+  Ready             False 
+  ContainersReady   False 
+  PodScheduled      True 
+Volumes:
+  kube-api-access-x7k2p:
+    Type:                    Projected (a volume that contains injected data from multiple sources)
+    TokenExpirationSeconds:  3607
+QoS Class:       Burstable
+Node-Selectors:  <none>
+Tolerations:     node.kubernetes.io/not-ready:NoExecute op=Exists for 300s
+                 node.kubernetes.io/unreachable:NoExecute op=Exists for 300s
+Events:
+  Type     Reason     Age                From               Message
+  ----     ------     ----               ----               -------
+  Normal   Scheduled  59s                default-scheduler  Successfully assigned shop/search-7f6d9c5b4-h8wzn to node-a
+  Warning  BackOff    12s (x3 over 58s)  kubelet            Back-off restarting failed container search in pod search-7f6d9c5b4-h8wzn_shop(5b0f)

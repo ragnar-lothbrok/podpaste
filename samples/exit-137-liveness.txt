@@ -1,0 +1,53 @@
+Name:         api-6d5f9c7b8-m2xkq
+Namespace:    shop
+Priority:     0
+Node:         node-a/10.0.4.17
+Start Time:   Tue, 08 Dec 2026 10:13:58 +0000
+Labels:       app=api
+              pod-template-hash=6d5f9c7b8
+Annotations:  <none>
+Status:       Running
+IP:           10.244.1.23
+IPs:
+  IP:           10.244.1.23
+Controlled By:  ReplicaSet/api-6d5f9c7b8
+Containers:
+  app:
+    Container ID:   containerd://4f1c0e
+    Image:          registry.example.com/shop/api:2.3.1
+    Image ID:       
+    Port:           8080/TCP
+    Host Port:      0/TCP
+    State:          Waiting
+      Reason:       CrashLoopBackOff
+    Last State:     Terminated
+      Reason:       Error
+      Exit Code:    137
+      Started:      Tue, 08 Dec 2026 10:14:02 +0000
+      Finished:     Tue, 08 Dec 2026 10:14:09 +0000
+    Ready:          False
+    Restart Count:  5
+    Liveness:       http-get http://:8080/healthz delay=5s timeout=1s period=10s #success=1 #failure=3
+    Environment:    <none>
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-x7k2p (ro)
+Conditions:
+  Type              Status
+  Initialized       True 
+  Ready             False 
+  ContainersReady   False 
+  PodScheduled      True 
+Volumes:
+  default-token-9xw2l:
+    Type:        Secret (a volume populated by a Secret)
+    SecretName:  default-token-9xw2l
+    Optional:    false
+QoS Class:       BestEffort
+Node-Selectors:  <none>
+Tolerations:     node.kubernetes.io/not-ready:NoExecute for 300s
+                 node.kubernetes.io/unreachable:NoExecute for 300s
+Events:
+  Type     Reason     Age                From               Message
+  ----     ------     ----               ----               -------
+  Warning  Unhealthy  8s (x3 over 28s)   kubelet, node-a    Liveness probe failed: HTTP probe failed with statuscode: 404
+  Normal   Killing    8s                 kubelet, node-a    Container app failed liveness probe, will be restarted

@@ -1,0 +1,238 @@
+import { crashed, describePod, normal, ready, sched, waiting, warn, type Ct } from './helpers.ts';
+
+/** For each rule: text that must match, and close text that must not. */
+export interface Case { match: Record<string, string>; miss: Record<string, string> }
+
+const crash = (code: number, reason?: string, more?: Ct) => describePod({ containers: [crashed(code, reason, more)] });
+const pull = (error: string, image = 'registry.example.com/shop/api:2.3.1') => describePod({
+  status: 'Pending', containers: [waiting('ImagePullBackOff', { image })],
+  events: [
+    normal('Scheduled', 'Successfully assigned shop/api-6d5f9c7b8-m2xkq to node-a', 'default-scheduler'),
+    normal('Pulling', `Pulling image "${image}"`),
+    warn('Failed', `Failed to pull image "${image}": ${error}`),
+    warn('Failed', 'Error: ErrImagePull'),
+    normal('BackOff', `Back-off pulling image "${image}"`),
+  ],
+});
+const pending = (message: string) => describePod({ node: null, status: 'Pending', containers: [{ state: { is: 'Waiting' } }], events: [sched(message)] });
+const placed = (message: string) => describePod({ containers: [ready], events: [sched(message), normal('Scheduled', 'Successfully assigned shop/api-6d5f9c7b8-m2xkq to node-a', 'default-scheduler')] });
+const stuck = (reason: string, message: string, wait = 'ContainerCreating') => describePod({ status: 'Pending', containers: [waiting(wait)], events: [warn(reason, message)] });
+const replicaSet = (message: string) => `LAST SEEN   TYPE      REASON         OBJECT                      MESSAGE
+42s         Warning   FailedCreate   replicaset/api-6d5f9c7b8    Error creating: ${message}
+50s         Normal    ScalingReplicaSet   deployment/api         Scaled up replica set api-6d5f9c7b8 to 1`;
+
+const NOT_FOUND = 'rpc error: code = NotFound desc = failed to pull and unpack image "registry.example.com/shop/api:2.3.1": failed to resolve reference "registry.example.com/shop/api:2.3.1": registry.example.com/shop/api:2.3.1: not found';
+const DENIED = 'rpc error: code = Unknown desc = Error response from daemon: pull access denied for shop/api, repository does not exist or may require \'docker login\': denied: requested access to the resource is denied';
+const UNAUTH = 'rpc error: code = Unknown desc = failed to pull and unpack image "registry.example.com/shop/api:2.3.1": failed to resolve reference "registry.example.com/shop/api:2.3.1": failed to authorize: failed to fetch anonymous token: unexpected status: 401 Unauthorized';
+const RATE = 'rpc error: code = Unknown desc = failed to copy: httpReadSeeker: failed open: unexpected status code 429 Too Many Requests - Server message: toomanyrequests: You have reached your unauthenticated pull rate limit.';
+const PLATFORM = 'rpc error: code = NotFound desc = failed to pull and unpack image "registry.example.com/shop/api:2.3.1": no match for platform in manifest: not found';
+const NETWORK = 'rpc error: code = Unknown desc = failed to do request: Head "https://registry.example.com/v2/shop/api/manifests/2.3.1": dial tcp: lookup registry.example.com on 10.96.0.10:53: no such host';
+
+const LIVE = '    Liveness:       http-get http://:8080/healthz delay=5s timeout=1s period=10s #success=1 #failure=3';
+const RDY = '    Readiness:      http-get http://:8080/ready delay=0s timeout=1s period=10s #success=1 #failure=3';
+const START = '    Startup:        http-get http://:8080/healthz delay=0s timeout=1s period=5s #success=1 #failure=12';
+
+export const cases: Record<string, Case> = {
+  'oom-killed': {
+    match: { 'last state': crash(137, 'OOMKilled', { limit: '128Mi' }), 'child process killed, main exits 1': crash(1, 'OOMKilled') },
+    miss: { '137 without the reason': crash(137), 'log talks about heap': `${crash(1)}\nFATAL ERROR: JavaScript heap out of memory` },
+  },
+  'exit-137': {
+    match: { 'plain 137': crash(137), 'lost by the node': crash(137, 'ContainerStatusUnknown') },
+    miss: { 'reported as OOMKilled': crash(137, 'OOMKilled'), '143 instead': crash(143) },
+  },
+  'exit-1': { match: { 'plain 1': crash(1) }, miss: { 'exit 2': crash(2), 'exit 127': crash(127), 'OOMKilled with 1': crash(1, 'OOMKilled') } },
+  'exit-126': { match: { 'plain 126': crash(126) }, miss: { 'exit 127': crash(127), 'exit 12': crash(12) } },
+  'exit-127': {
+    match: { 'plain 127': crash(127) },
+    miss: {
+      'exit 126': crash(126),
+      'runtime error has its own rule': describePod({ containers: [crashed(127, 'ContainerCannotRun')], events: [warn('Failed', 'Error: failed to start container "app": Error response from daemon: OCI runtime create failed: container_linux.go:349: starting container process caused "exec: \\"serve\\": executable file not found in $PATH": unknown')] }),
+    },
+  },
+  'exit-139': { match: { 'plain 139': crash(139) }, miss: { 'exit 137': crash(137), 'exit 134': crash(134) } },
+  'exit-143': { match: { 'plain 143': crash(143) }, miss: { 'exit 137': crash(137), 'exit 0': crash(0, 'Completed') } },
+  'exit-other': {
+    match: { 'exit 2': crash(2), 'abort 134': crash(134) },
+    miss: { 'exit 1': crash(1), 'exit 0': crash(0, 'Completed'), 'start error 128': crash(128, 'StartError') },
+  },
+  'command-finished': {
+    match: { 'exit 0 in a loop': crash(0, 'Completed') },
+    miss: {
+      'owned by a Job': describePod({ owner: 'Job/migrate', status: 'Succeeded', containers: [{ state: { is: 'Terminated', reason: 'Completed', code: 0 } }] }),
+      'init container that finished': describePod({ init: [{ name: 'setup', state: { is: 'Terminated', reason: 'Completed', code: 0 }, ready: true, restarts: 1 }], containers: [ready] }),
+      'finished once, never restarted': describePod({ containers: [{ state: { is: 'Terminated', reason: 'Completed', code: 0 } }] }),
+      'exit 1': crash(1),
+    },
+  },
+  'start-command-missing': {
+    match: {
+      'not in PATH': describePod({ containers: [crashed(128, 'StartError')], events: [warn('Failed', 'Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: exec: "serve --port 80": executable file not found in $PATH: unknown')] }),
+      'full path missing': describePod({ containers: [waiting('RunContainerError')], events: [warn('Failed', 'Error: failed to create containerd task: OCI runtime create failed: exec: "/app/serve": stat /app/serve: no such file or directory: unknown')] }),
+    },
+    miss: {
+      'app cannot open a file': `${crash(1)}\nError: open /app/config.yml: no such file or directory`,
+      'permission denied': describePod({ containers: [waiting('RunContainerError')], events: [warn('Failed', 'Error: OCI runtime create failed: exec: "/app/run.sh": permission denied: unknown')] }),
+    },
+  },
+  'start-permission-denied': {
+    match: { 'script without +x': describePod({ containers: [waiting('RunContainerError')], events: [warn('Failed', 'Error: failed to create containerd task: OCI runtime create failed: exec: "/app/run.sh": permission denied: unknown')] }) },
+    miss: {
+      'app is denied a file': `${crash(1)}\nError: EACCES: permission denied, open '/data/cache'`,
+      'command not found': describePod({ containers: [waiting('RunContainerError')], events: [warn('Failed', 'Error: exec: "serve": executable file not found in $PATH: unknown')] }),
+    },
+  },
+  'exec-format-error': {
+    match: { 'in the log': `${crash(255)}\nexec /app/server: exec format error`, 'in an event': stuck('Failed', 'Error: failed to create containerd task: exec /app/server: exec format error: unknown', 'RunContainerError') },
+    miss: { 'another format error': `${crash(1)}\nError: config format error on line 3`, 'exec failed otherwise': `${crash(1)}\nexec /app/server: no such file or directory` },
+  },
+  'dependency-unreachable': {
+    match: { 'database refused': `${crash(1)}\nError: connect ECONNREFUSED 10.96.12.4:5432`, 'log alone': 'dial tcp: lookup db.shop.svc: no such host' },
+    miss: {
+      'pod is fine now': `${describePod({ containers: [ready] })}\nwarn: connect ECONNREFUSED 10.96.12.4:5432, retrying\ninfo: connected`,
+      'connection opened': `${crash(1)}\ninfo: connection accepted from 10.96.12.4`,
+      'probe event, not a log': describePod({ containers: [{}], events: [warn('Unhealthy', 'Readiness probe failed: dial tcp 10.244.1.23:8080: connect: connection refused')] }),
+    },
+  },
+  'crash-loop-no-detail': {
+    match: {
+      'pod table only': 'NAME                  READY   STATUS             RESTARTS      AGE\napi-6d5f9c7b8-m2xkq   0/1     CrashLoopBackOff   5 (2m ago)    7m',
+      'old event wording': 'Events:\n  Type     Reason   Age                From             Message\n  ----     ------   ----               ----             -------\n  Warning  BackOff  3s (x6 over 71s)   kubelet, node-a  Back-off restarting failed container',
+      'start error without its message': crash(128, 'StartError'),
+      'new event wording': '  Warning  BackOff  3s (x6 over 71s)   kubelet  Back-off restarting failed container app in pod api-6d5f9c7b8-m2xkq_shop(0c7e)',
+    },
+    miss: {
+      'exit code is known': crash(1),
+      'image back-off': 'NAME   READY   STATUS             RESTARTS   AGE\napi    0/1     ImagePullBackOff   0          7m',
+    },
+  },
+  'image-not-found': {
+    match: { containerd: pull(NOT_FOUND), docker: pull('rpc error: code = Unknown desc = Error response from daemon: manifest for shop/api:9.9 not found: manifest unknown: manifest unknown', 'shop/api:9.9') },
+    miss: { 'private or missing': pull(DENIED), 'wrong platform also says not found': pull(PLATFORM), 'host not found': pull(NETWORK) },
+  },
+  'image-no-credentials': {
+    match: { '401': pull(UNAUTH), 'cloud registry': pull('rpc error: code = Unknown desc = Error response from daemon: Get https://registry.example.com/v2/shop/api/manifests/2.3.1: no basic auth credentials') },
+    miss: { 'ambiguous answer': pull(DENIED), 'rate limit mentions unauthenticated': pull(RATE), 'not found': pull(NOT_FOUND) },
+  },
+  'image-denied': { match: { 'docker hub': pull(DENIED) }, miss: { 'clear 401': pull(UNAUTH), 'not found': pull(NOT_FOUND) } },
+  'image-rate-limit': { match: { '429': pull(RATE), 'loose message': `Failed to pull image "nginx:1.27": ${RATE}` }, miss: { '401': pull(UNAUTH), 'the app was limited, not the pull': `${crash(1)}\nHTTP 429 Too Many Requests from payment API` } },
+  'image-wrong-platform': {
+    match: { containerd: pull(PLATFORM), docker: pull('rpc error: code = Unknown desc = no matching manifest for linux/arm64/v8 in the manifest list entries') },
+    miss: { 'tag missing': pull(NOT_FOUND), 'fails at run time instead': `${crash(255)}\nexec /app/server: exec format error` },
+  },
+  'image-registry-unreachable': {
+    match: { dns: pull(NETWORK), certificate: pull('rpc error: code = Unknown desc = failed to do request: Head "https://registry.example.com/v2/": x509: certificate signed by unknown authority') },
+    miss: { 'registry answered': pull(NOT_FOUND), 'app cannot reach a host': `${crash(1)}\ndial tcp: lookup db: no such host` },
+  },
+  'image-name-invalid': {
+    match: { 'capital letters': describePod({ status: 'Pending', containers: [waiting('InvalidImageName', { image: 'registry.example.com/Shop/API:2.3.1' })], events: [warn('InspectFailed', 'Failed to apply default image tag "registry.example.com/Shop/API:2.3.1": couldn\'t parse image reference "registry.example.com/Shop/API:2.3.1": invalid reference format: repository name must be lowercase')] }) },
+    miss: { 'valid but missing': pull(NOT_FOUND), 'app says invalid name': `${crash(1)}\nInvalid name for image field` },
+  },
+  'image-never-pull': {
+    match: { 'policy never': describePod({ status: 'Pending', containers: [waiting('ErrImageNeverPull', { image: 'api:dev' })], events: [warn('ErrImageNeverPull', 'Container image "api:dev" is not present with pull policy of Never')] }) },
+    miss: { 'already present': describePod({ containers: [ready], events: [normal('Pulled', 'Container image "api:dev" already present on machine')] }), 'ordinary failure': pull(NOT_FOUND) },
+  },
+  'image-pull-secret-missing': {
+    match: { event: stuck('FailedToRetrieveImagePullSecret', 'Unable to retrieve some image pull secrets (regcred); attempting to pull the image may not succeed.', 'ImagePullBackOff') },
+    miss: { 'pull worked anyway': describePod({ containers: [ready], events: [warn('FailedToRetrieveImagePullSecret', 'Unable to retrieve some image pull secrets (regcred); attempting to pull the image may not succeed.')] }), 'a 401 without that event': pull(UNAUTH) },
+  },
+  'image-pull-no-detail': {
+    match: { 'state only': describePod({ status: 'Pending', containers: [waiting('ImagePullBackOff')] }), 'pod table': 'NAME   READY   STATUS         RESTARTS   AGE\napi    0/1     ErrImagePull   0          7s' },
+    miss: { 'cause is given': pull(NOT_FOUND), 'container runs now': describePod({ containers: [ready], events: [normal('BackOff', 'Back-off pulling image "registry.example.com/shop/api:2.3.1"')] }) },
+  },
+  'configmap-missing': {
+    match: { env: stuck('Failed', 'Error: configmap "api-config" not found', 'CreateContainerConfigError'), volume: stuck('FailedMount', 'MountVolume.SetUp failed for volume "config" : configmap "api-config" not found') },
+    miss: { 'secret instead': stuck('Failed', 'Error: secret "api-config" not found', 'CreateContainerConfigError'), 'created later': describePod({ containers: [ready], events: [warn('FailedMount', 'MountVolume.SetUp failed for volume "config" : configmap "api-config" not found')] }), 'key missing': stuck('Failed', "Error: couldn't find key LEVEL in ConfigMap shop/api-config", 'CreateContainerConfigError') },
+  },
+  'secret-missing': {
+    match: { env: stuck('Failed', 'Error: secret "db-login" not found', 'CreateContainerConfigError'), volume: stuck('FailedMount', 'MountVolume.SetUp failed for volume "tls" : secret "api-tls" not found') },
+    miss: { 'configmap instead': stuck('Failed', 'Error: configmap "db-login" not found', 'CreateContainerConfigError'), 'app log': `${crash(1)}\nvault: secret "db-login" not found` },
+  },
+  'config-key-missing': {
+    match: { secret: stuck('Failed', "Error: couldn't find key url in Secret shop/db-login", 'CreateContainerConfigError'), 'volume item': stuck('FailedMount', 'MountVolume.SetUp failed for volume "config" : references non-existent config key: app.yaml') },
+    miss: { 'object missing': stuck('Failed', 'Error: configmap "api-config" not found', 'CreateContainerConfigError'), 'app log': `${crash(1)}\nKeyError: couldn't find key url in settings` },
+  },
+  'liveness-failed': {
+    match: {
+      'killed (old kubelet)': describePod({ kubectl: 'old', containers: [crashed(137, 'Error', { extra: [LIVE] })], events: ['  Warning  Unhealthy  8s (x3 over 28s)  kubelet, node-a  Liveness probe failed: HTTP probe failed with statuscode: 404', '  Normal   Killing    8s                 kubelet, node-a  Container app failed liveness probe, will be restarted'] }),
+      'failed once': describePod({ containers: [{ state: { is: 'Running' }, extra: [LIVE] }], events: [warn('Unhealthy', 'Liveness probe failed: Get "http://10.244.1.23:8080/healthz": context deadline exceeded (Client.Timeout exceeded while awaiting headers)')] }),
+    },
+    miss: { 'readiness only': describePod({ containers: [{ extra: [LIVE, RDY] }], events: [warn('Unhealthy', 'Readiness probe failed: HTTP probe failed with statuscode: 503')] }), 'probe set but quiet': describePod({ containers: [{ ...ready, extra: [LIVE] }] }) },
+  },
+  'readiness-failed': {
+    match: { 'not ready': describePod({ containers: [{ extra: [RDY] }], events: [warn('Unhealthy', 'Readiness probe failed: HTTP probe failed with statuscode: 503')] }) },
+    miss: { 'ready now': describePod({ containers: [{ ...ready, extra: [RDY] }], events: [warn('Unhealthy', 'Readiness probe failed: dial tcp 10.244.1.23:8080: connect: connection refused')] }), 'liveness only': describePod({ containers: [{ extra: [LIVE] }], events: [warn('Unhealthy', 'Liveness probe failed: HTTP probe failed with statuscode: 503')] }) },
+  },
+  'startup-failed': {
+    match: { 'killed': describePod({ containers: [crashed(143, 'Error', { extra: [START] })], events: [warn('Unhealthy', 'Startup probe failed: dial tcp 10.244.1.23:8080: connect: connection refused'), normal('Killing', 'Container app failed startup probe, will be restarted')] }) },
+    miss: { 'passed in the end': describePod({ containers: [{ ...ready, extra: [START] }], events: [warn('Unhealthy', 'Startup probe failed: dial tcp 10.244.1.23:8080: connect: connection refused')] }), 'liveness kill': describePod({ containers: [crashed(137, 'Error', { extra: [LIVE] })], events: [normal('Killing', 'Container app failed liveness probe, will be restarted')] }) },
+  },
+  'init-failed': {
+    match: { 'init loop': describePod({ status: 'Pending', init: [{ ...crashed(1), name: 'migrate' }], containers: [waiting('PodInitializing')] }), 'pod table': 'NAME   READY   STATUS                  RESTARTS   AGE\napi    0/1     Init:CrashLoopBackOff   4          3m' },
+    miss: {
+      'init done, main crashes': describePod({ init: [{ name: 'migrate', state: { is: 'Terminated', reason: 'Completed', code: 0 }, ready: true }], containers: [crashed(1)] }),
+      'init retried and passed': describePod({ init: [{ name: 'migrate', state: { is: 'Terminated', reason: 'Completed', code: 0 }, last: { is: 'Terminated', reason: 'Error', code: 1 }, ready: true, restarts: 1 }], containers: [crashed(1)] }),
+      'still in progress': 'NAME   READY   STATUS     RESTARTS   AGE\napi    0/1     Init:0/2   0          3s',
+    },
+  },
+  'init-still-running': {
+    match: { waiting: describePod({ status: 'Pending', init: [{ name: 'wait-for-db' }], containers: [waiting('PodInitializing')] }) },
+    miss: { 'init sidecar, main runs': describePod({ init: [{ name: 'proxy', ready: true }], containers: [ready] }), 'init failed': describePod({ status: 'Pending', init: [{ ...crashed(1), name: 'migrate' }], containers: [waiting('PodInitializing')] }) },
+  },
+  'unschedulable-resources': {
+    match: { cpu: pending('0/3 nodes are available: 3 Insufficient cpu. preemption: 0/3 nodes are available: 3 No preemption victims found for incoming pod.'), 'old and mixed': pending("0/5 nodes are available: 2 Insufficient memory, 3 node(s) had taint {dedicated: gpu}, that the pod didn't tolerate.") },
+    miss: { 'scheduled later': placed('0/3 nodes are available: 3 Insufficient cpu.'), 'taints only': pending('0/3 nodes are available: 3 node(s) had untolerated taint {dedicated: gpu}.') },
+  },
+  'unschedulable-taint': {
+    match: { new: pending('0/3 nodes are available: 3 node(s) had untolerated taint {dedicated: gpu}. preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling.'), old: pending("0/3 nodes are available: 3 node(s) had taint {dedicated: gpu}, that the pod didn't tolerate."), older: pending("0/3 nodes are available: 3 node(s) had taints that the pod didn't tolerate.") },
+    miss: { 'scheduled later': placed('0/3 nodes are available: 3 node(s) had untolerated taint {dedicated: gpu}.'), 'cpu only': pending('0/3 nodes are available: 3 Insufficient cpu.') },
+  },
+  'unschedulable-node-affinity': {
+    match: { new: pending("0/3 nodes are available: 3 node(s) didn't match Pod's node affinity/selector."), old: pending("0/3 nodes are available: 3 node(s) didn't match node selector.") },
+    miss: { 'pod affinity': pending("0/3 nodes are available: 3 node(s) didn't match pod affinity rules."), 'scheduled later': placed("0/3 nodes are available: 3 node(s) didn't match Pod's node affinity/selector.") },
+  },
+  'unschedulable-pod-affinity': {
+    match: { anti: pending("0/3 nodes are available: 3 node(s) didn't match pod anti-affinity rules."), spread: pending("0/3 nodes are available: 3 node(s) didn't match pod topology spread constraints.") },
+    miss: { 'node affinity': pending("0/3 nodes are available: 3 node(s) didn't match Pod's node affinity/selector."), 'volume affinity': pending('0/3 nodes are available: 3 node(s) had volume node affinity conflict.') },
+  },
+  'unschedulable-volume': {
+    match: { unbound: pending('0/3 nodes are available: pod has unbound immediate PersistentVolumeClaims. preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling.'), 'unbound, old': pending('running "VolumeBinding" filter plugin for pod "api-6d5f9c7b8-m2xkq": pod has unbound immediate PersistentVolumeClaims'), missing: pending('0/3 nodes are available: persistentvolumeclaim "data" not found.'), zone: pending('0/3 nodes are available: 3 node(s) had volume node affinity conflict.') },
+    miss: { 'bound in the end': placed('0/3 nodes are available: pod has unbound immediate PersistentVolumeClaims.'), 'node affinity': pending("0/3 nodes are available: 3 node(s) didn't match Pod's node affinity/selector.") },
+  },
+  'unschedulable-host-port': {
+    match: { taken: pending("0/3 nodes are available: 3 node(s) didn't have free ports for the requested pod ports.") },
+    miss: { 'port used inside the container': `${crash(1)}\nError: listen EADDRINUSE: address already in use :::8080`, 'cpu only': pending('0/3 nodes are available: 3 Insufficient cpu.') },
+  },
+  'volume-mount-failed': {
+    match: { attach: stuck('FailedAttachVolume', 'AttachVolume.Attach failed for volume "pvc-1f0c" : rpc error: code = DeadlineExceeded desc = context deadline exceeded'), nfs: stuck('FailedMount', 'MountVolume.SetUp failed for volume "data" : mount failed: exit status 32 mount.nfs: access denied by server while mounting files.example.com:/data'), 'timeout only': stuck('FailedMount', 'Unable to attach or mount volumes: unmounted volumes=[data], unattached volumes=[data kube-api-access-x7k2p]: timed out waiting for the condition') },
+    miss: { 'configmap missing': stuck('FailedMount', 'MountVolume.SetUp failed for volume "config" : configmap "api-config" not found'), 'mounted later': describePod({ containers: [ready], events: [warn('FailedMount', 'MountVolume.SetUp failed for volume "data" : timed out')] }) },
+  },
+  'volume-multi-attach': {
+    match: { event: describePod({ containers: [waiting('ContainerCreating')], events: [warn('FailedAttachVolume', 'Multi-Attach error for volume "pvc-1f0c" Volume is already used by pod(s) api-6d5f9c7b8-q8r7t', 'attachdetach-controller')] }) },
+    miss: { 'attached later': describePod({ containers: [ready], events: [warn('FailedAttachVolume', 'Multi-Attach error for volume "pvc-1f0c" Volume is already used by pod(s) api-6d5f9c7b8-q8r7t', 'attachdetach-controller')] }), 'another attach error': describePod({ containers: [waiting('ContainerCreating')], events: [warn('FailedAttachVolume', 'AttachVolume.Attach failed for volume "pvc-1f0c" : volume not found', 'attachdetach-controller')] }) },
+  },
+  evicted: {
+    match: { memory: describePod({ status: 'Failed', reason: 'Evicted', message: 'The node was low on resource: memory. Container app was using 812Mi, request is 128Mi, has larger consumption of memory. ' }), 'pod table': 'NAME   READY   STATUS    RESTARTS   AGE\napi    0/1     Evicted   0          3h' },
+    miss: { 'failed for another reason': describePod({ status: 'Failed', reason: 'DeadlineExceeded', message: 'Pod was active on the node longer than the specified deadline' }), 'app log says evicted': `${crash(1)}\ncache: evicted 200 entries, memory low` },
+  },
+  'run-as-non-root': {
+    match: { 'root image': stuck('Failed', 'Error: container has runAsNonRoot and image will run as root (pod: "api-6d5f9c7b8-m2xkq_shop(0c7e)", container: app)', 'CreateContainerConfigError'), 'named user': stuck('Failed', 'Error: container has runAsNonRoot and image has non-numeric user (web), cannot verify user is non-root (pod: "api_shop(0c7e)", container: app)', 'CreateContainerConfigError') },
+    miss: { 'app refuses root': `${crash(1)}\nError: this server will not run as root`, 'secret missing': stuck('Failed', 'Error: secret "db-login" not found', 'CreateContainerConfigError') },
+  },
+  'pod-security-blocked': {
+    match: { restricted: replicaSet('pods "api-6d5f9c7b8-4kz8n" is forbidden: violates PodSecurity "restricted:latest": allowPrivilegeEscalation != false (container "app" must set securityContext.allowPrivilegeEscalation=false)') },
+    miss: { quota: replicaSet('pods "api-6d5f9c7b8-4kz8n" is forbidden: exceeded quota: team, requested: cpu=1, used: cpu=4, limited: cpu=4'), 'warning in a log': 'Warning: would violate PodSecurity "restricted:latest": runAsNonRoot != true' },
+  },
+  'permission-denied-in-log': {
+    match: { 'write refused': `${crash(1)}\nError: EACCES: permission denied, mkdir '/data/cache'`, 'read-only': `${crash(1)}\nopen /app/run.pid: Read-only file system` },
+    miss: { 'pod is fine': `${describePod({ containers: [ready] })}\nwarn: EACCES: permission denied, open '/opt/optional.cfg'`, 'login refused': `${crash(1)}\nFATAL: password authentication failed for user "shop"` },
+  },
+  'quota-exceeded': {
+    match: { over: replicaSet('pods "api-6d5f9c7b8-4kz8n" is forbidden: exceeded quota: team, requested: requests.cpu=1, used: requests.cpu=4, limited: requests.cpu=4'), unset: replicaSet('pods "api-6d5f9c7b8-4kz8n" is forbidden: failed quota: team: must specify limits.memory for: app') },
+    miss: { 'policy instead': replicaSet('pods "api-6d5f9c7b8-4kz8n" is forbidden: violates PodSecurity "baseline:latest": privileged (container "app" must not set securityContext.privileged=true)'), 'app quota': `${crash(1)}\nError: exceeded quota for API key` },
+  },
+  'pod-network-failed': {
+    match: { cni: stuck('FailedCreatePodSandBox', 'Failed to create pod sandbox: rpc error: code = Unknown desc = failed to setup network for sandbox "9ac1": plugin type="bridge" failed (add): no available IP addresses') },
+    miss: { 'recovered': describePod({ containers: [ready], events: [warn('FailedCreatePodSandBox', 'Failed to create pod sandbox: rpc error: code = Unknown desc = failed to setup network')] }), 'app network error': `${crash(1)}\nError: network is unreachable` },
+  },
+};

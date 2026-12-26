@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Paste kubectl output and see why a Kubernetes pod is failing, with the lines that show it. No cluster access. Nothing leaves your browser.">
+<title>podpaste: why is this pod failing?</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="28" height="28">podpaste</a>
+  <nav><a href="#rules-list">Rules</a><a href="#cli">Command line</a><a href="https://github.com/ragnar-lothbrok/podpaste">GitHub</a></nav>
+</header>
+<main>
+  <div class="intro">
+    <h1>Why is this pod failing?</h1>
+    <p>Paste what <code>kubectl</code> printed. Fixed rules look for known problems and show the lines behind each answer. Your text stays in this browser tab.</p>
+  </div>
+  <div class="work">
+    <section class="input" aria-labelledby="in-title">
+      <div class="bar">
+        <h2 id="in-title"><label for="text">kubectl output</label></h2>
+        <select id="sample" aria-label="Load a sample"><option value="">Load a sample</option></select>
+        <button id="open" type="button">Open files</button>
+        <button id="clear" type="button">Clear</button>
+        <input id="files" type="file" multiple hidden>
+      </div>
+      <textarea id="text" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" placeholder="Paste one or more of these, in any order:
+
+kubectl describe pod my-pod
+kubectl logs my-pod --previous
+kubectl get pod my-pod -o yaml
+kubectl get events"></textarea>
+      <p id="detected" class="detected" aria-live="polite"></p>
+    </section>
+    <section class="output" aria-labelledby="out-title">
+      <div class="bar">
+        <h2 id="out-title">What it shows</h2>
+        <button id="share" type="button" hidden>Copy masked report</button>
+      </div>
+      <div id="report" aria-live="polite"></div>
+    </section>
+  </div>
+  <dialog id="preview" aria-labelledby="pv-title">
+    <h2 id="pv-title">Check before you share</h2>
+    <p id="pv-note"></p>
+    <pre id="pv-text" tabindex="0"></pre>
+    <div class="bar"><button id="pv-copy" type="button" class="primary">Copy</button><button id="pv-close" type="button">Close</button><span id="pv-state" role="status"></span></div>
+  </dialog>
+  <section class="more" id="cli">
+    <h2>Command line</h2>
+    <p>The same rules run in a terminal. It is one file and needs Node.js 20 or newer. It reads text only and never contacts a cluster.</p>
+    <pre><code>curl -fsSLO https://ragnar-lothbrok.github.io/podpaste/podpaste.mjs
+kubectl describe pod my-pod | node podpaste.mjs</code></pre>
+  </section>
+  <section class="more" id="rules-list">
+    <h2>Rules <span id="rule-count"></span></h2>
+    <dl id="rules"></dl>
+  </section>
+</main>
+<footer><p>MIT licence. Meanings come from the Kubernetes documentation, which is linked from each answer. The rules can be wrong or incomplete, so confirm before you change anything.</p></footer>
+</body>
+</html>

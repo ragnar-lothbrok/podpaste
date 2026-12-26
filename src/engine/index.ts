@@ -1,0 +1,71 @@
+import { Context, type Match, type Rule } from './context.ts';
+import { parse, podIsHealthy } from './parse.ts';
+import { rules } from './rules/index.ts';
+import type { Command, Evidence, Finding, Input, Line, Report, Span } from './types.ts';
+
+export * from './types.ts';
+export type { Context, Match, Rule } from './context.ts';
+export { parse } from './parse.ts';
+export { Masker, maskReport, MASK_NOTICE } from './mask.ts';
+export { renderText, CHANGES, type Paint } from './render.ts';
+export { rules };
+
+export const NAME = 'podpaste';
+export const VERSION = '0.1.0';
+
+const LEVELS = { high: 0, medium: 1, low: 2 } as const;
+
+/** Reads pasted kubectl output and returns what it explains. Runs offline and has no side effects. */
+export function analyze(input: string | Input[], ruleSet: Rule[] = rules): Report {
+  const inputs = typeof input === 'string' ? [{ name: 'input', text: input }] : input;
+  const { lines, detected, pods } = parse(inputs);
+  const findings: Finding[] = [];
+  const contexts = pods.map((p) => new Context(p, lines));
+
+  for (const ctx of contexts) {
+    for (const rule of ruleSet) for (const match of rule.check(ctx)) findings.push(finding(rule, match, ctx, lines));
+  }
+  findings.sort((a, b) => (a.role === b.role ? 0 : a.role === 'cause' ? -1 : 1) || LEVELS[a.confidence.level] - LEVELS[b.confidence.level]);
+
+  const notes: string[] = [];
+  const named = pods.filter((p) => p.name);
+  const past = new Set(contexts.filter((c) => c.healthy && c.pod.name).map((c) => c.pod.name));
+  if (findings.some((f) => past.has(f.pod))) notes.push('A pod here is running and ready now, so its findings describe an earlier problem.');
+  if (contexts.some((c) => c.pod.containers.length > 1 && c.pod.logs.some((l) => !l.container))) notes.push('Logs do not say which container they came from. Check that quoted log lines belong to the container named in the finding.');
+
+  return {
+    tool: NAME, version: VERSION, detected,
+    pods: named.map((p) => ({ name: p.name, namespace: p.namespace, status: p.tableStatus?.value ?? p.phase?.value, healthyNow: podIsHealthy(p) })),
+    findings, askFor: askFor(contexts, findings, detected.map((d) => d.kind)), notes,
+  };
+}
+
+function finding(rule: Rule, m: Match, ctx: Context, lines: Line[]): Finding {
+  return {
+    rule: rule.id, title: m.title ?? rule.title, role: m.role ?? 'cause',
+    pod: ctx.pod.name, namespace: ctx.pod.namespace, container: m.container,
+    explanation: m.explanation, confidence: { level: m.confidence[0], reason: m.confidence[1] },
+    evidence: quote(m.evidence, lines), next: m.next ?? [], fixes: m.fixes ?? [], docs: rule.docs,
+  };
+}
+
+/** Evidence is copied from the input as it is, never rewritten. */
+function quote(spans: (Span | undefined)[], lines: Line[]): Evidence[] {
+  const at = new Set<number>();
+  for (const s of spans) if (s) for (let i = s[0]; i <= Math.min(s[1], s[0] + 11); i++) at.add(i);
+  return [...at].sort((a, b) => a - b).map((i) => ({ source: lines[i].source, line: lines[i].n, text: lines[i].text }));
+}
+
+function askFor(contexts: Context[], findings: Finding[], kinds: string[]): Command[] {
+  if (findings.some((f) => f.role === 'cause' && f.confidence.level !== 'low')) return [];
+  const ctx = contexts.find((c) => !c.healthy) ?? contexts[0];
+  const ref = ctx?.ref ?? '<pod> -n <namespace>';
+  const ns = ctx?.ns ?? '<namespace>';
+  const add = (run: string, why: string): Command => ({ run, why, changesCluster: false });
+  const out: Command[] = [];
+  if (!kinds.includes('describe')) out.push(add(`kubectl describe pod ${ref}`, 'The best single thing to paste: state, exit codes and events.'));
+  if (!kinds.includes('logs')) out.push(add(`kubectl logs ${ref} --previous`, 'The log of the run that failed. Leave out --previous if the container never restarted.'));
+  if (!kinds.includes('yaml') && !kinds.includes('json')) out.push(add(`kubectl get pod ${ref} -o yaml`, 'Holds status messages that describe leaves out.'));
+  if (!kinds.includes('events')) out.push(add(`kubectl get events -n ${ns} --sort-by=.lastTimestamp`, 'Shows problems on other objects, such as a ReplicaSet that cannot create the pod.'));
+  return out;
+}

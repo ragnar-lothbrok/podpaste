@@ -1,0 +1,4 @@
+$ kubectl get events -A
+NAMESPACE   LAST SEEN              TYPE      REASON             OBJECT        MESSAGE
+shop        3s (x7 over 2m)        Warning   BackOff            pod/cart-0    Back-off restarting failed container cart in pod cart-0_shop(1b2c)
+shop        9s                     Warning   FailedScheduling   pod/search-1  0/4 nodes are available: 4 node(s) had untolerated taint {node.kubernetes.io/disk-pressure: }. preemption: 0/4 nodes are available: 4 Preemption is not helpful for scheduling.
