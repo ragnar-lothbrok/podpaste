@@ -15,12 +15,21 @@ curl -fsSLO https://ragnar-lothbrok.github.io/podpaste/podpaste.mjs
 kubectl describe pod my-pod | node podpaste.mjs
 ```
 
-To use it as a plain `podpaste` command, make the file executable and put it in a folder on your `PATH`:
+That is all you need. If you would rather type `podpaste`, add an alias from the folder that holds the file. Put the same line, with the full path, in your shell profile to keep it:
 
 ```bash
-chmod +x podpaste.mjs && mv podpaste.mjs /usr/local/bin/podpaste
+alias podpaste="node '$PWD/podpaste.mjs'"
 kubectl describe pod my-pod | podpaste
 ```
+
+To install it for every user of the machine instead, which usually needs admin rights:
+
+```bash
+chmod +x podpaste.mjs
+sudo ln -s "$PWD/podpaste.mjs" /usr/local/bin/podpaste
+```
+
+Keep the `.mjs` ending on the file itself. Early releases of Node.js 20 cannot run it without that.
 
 You can give it several things together, as files or in one pipe. More text gives better answers:
 
@@ -34,6 +43,21 @@ node podpaste.mjs describe.txt logs.txt pod.yaml
 | `--share` | Masks likely secrets, IP addresses, private host names and registry names |
 | `--json` | Prints the report as JSON |
 | `--rules` | Lists the rules |
+| `--version`, `-v` | Prints the version |
+| `--help`, `-h` | Prints the help text |
+
+| Exit code | Meaning |
+|---|---|
+| `0` | The text was read. **This is also the code when a problem was found**, and when no rule matched. |
+| `2` | Nothing could be read: empty input, a missing file or an unknown option. |
+
+So a script cannot use the exit code to tell whether the pod has a problem. Look at `findings` in the JSON instead. With [jq](https://jqlang.org/), this succeeds only when there are no findings:
+
+```bash
+kubectl describe pod my-pod | node podpaste.mjs --json | jq -e '.findings | length == 0'
+```
+
+No findings does not prove that the pod is healthy, only that no rule matched.
 
 It is not on npm.
 
@@ -190,12 +214,13 @@ Needs Node.js 24.
 
 ```bash
 npm ci
+npm run check
 npm run build
 npm test
 npm run dev
 ```
 
-`npm run dev` serves the page at http://localhost:4378. The engine in [`src/engine`](src/engine) has no page or terminal code and one dependency, the `yaml` parser:
+`npm run check` checks the types. CI runs the first four of these. `npm run dev` serves the page at http://localhost:4378. The engine in [`src/engine`](src/engine) has no page or terminal code and one dependency, the `yaml` parser:
 
 ```ts
 import { analyze } from './src/engine/index.ts';
