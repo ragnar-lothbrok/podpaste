@@ -15,6 +15,13 @@ curl -fsSLO https://ragnar-lothbrok.github.io/podpaste/podpaste.mjs
 kubectl describe pod my-pod | node podpaste.mjs
 ```
 
+To use it as a plain `podpaste` command, make the file executable and put it in a folder on your `PATH`:
+
+```bash
+chmod +x podpaste.mjs && mv podpaste.mjs /usr/local/bin/podpaste
+kubectl describe pod my-pod | podpaste
+```
+
 You can give it several things together, as files or in one pipe. More text gives better answers:
 
 ```bash
@@ -143,7 +150,7 @@ If podpaste gets something wrong, please open an issue with a masked sample.
 
 - [k8sgpt](https://github.com/k8sgpt-ai/k8sgpt) scans a live cluster with its own analyzers and can use AI models to explain the results.
 - [Popeye](https://github.com/derailed/popeye) scans a live cluster for problems in its resources and settings.
-- [armandomurillodev-debug/podwhy](https://github.com/armandomurillodev-debug/podwhy) is a Python tool that connects to the cluster and collects the details of a failing pod itself.
+- [podwhy](https://github.com/armandomurillodev-debug/podwhy) is a read-only Python tool that uses your kubeconfig to check failing pods in a live cluster. It gathers events, logs and related objects itself, so choose it if you want to check a cluster directly.
 
 If you have access to the cluster, those can look things up that podpaste cannot. podpaste is for when you have only the text.
 
