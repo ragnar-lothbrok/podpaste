@@ -59,7 +59,9 @@ export const schedulingRules: Rule[] = [
     const only = (re: RegExp) => keys.length > 0 && keys.every((k) => re.test(k));
     const control = only(/^node-role\.kubernetes\.io\/(control-plane|master)$/) && total > count;
     const sick = only(/^node\.kubernetes\.io\//);
-    const [key, value] = [keys[0], hits[0]?.[3].trim()];
+    // Never suggest tolerating a control plane taint or one that Kubernetes put on a sick node.
+    const pick = hits.find((h) => !/^node(-role)?\.kubernetes\.io\//.test(h[2].trim()));
+    const [key, value] = [pick?.[2].trim(), pick?.[3].trim()];
     return {
       count, role: control ? 'clue' : 'cause',
       confidence: control ? ['low', `The taint is real, but it covers ${count} of ${total} nodes and is there by design.`] : weigh(count, total, m),
@@ -68,7 +70,7 @@ export const schedulingRules: Rule[] = [
         : sick ? `Kubernetes put this taint on the node itself (${keys.join(', ')}) because the node has a problem or was cordoned. Repair the node rather than adding a toleration.`
           : `A taint keeps pods away from a node unless they carry a matching toleration${keys.length ? `. Here the taint is ${keys.join(', ')}` : ''}. Add a toleration only if this pod is meant to run on those nodes.`,
       next: [look("kubectl get nodes -o custom-columns='NAME:.metadata.name,TAINTS:.spec.taints'", 'Lists the taints on each node.'), ...(sick ? [look('kubectl describe nodes', 'The Conditions part shows what is wrong with the node.')] : [])],
-      fixes: control || sick ? [] : [yaml(`tolerations:\n  - key: "${/^[\w./-]+$/.test(key ?? '') ? key : '<key>'}"\n    operator: "${value ? 'Equal' : 'Exists'}"${value ? `\n    value: "${/^[\w.-]+$/.test(value) ? value : '<value>'}"` : ''}\n    effect: "<effect shown on the node>"`, 'Lets the pod run on the tainted nodes. It does not steer the pod to them: use nodeSelector for that.')],
+      fixes: control || sick || (keys.length > 0 && !pick) ? [] : [yaml(`tolerations:\n  - key: "${/^[\w./-]+$/.test(key ?? '') ? key : '<key>'}"\n    operator: "${value ? 'Equal' : 'Exists'}"${value ? `\n    value: "${/^[\w.-]+$/.test(value) ? value : '<value>'}"` : ''}\n    effect: "<effect shown on the node>"`, 'Lets the pod run on the tainted nodes. It does not steer the pod to them: use nodeSelector for that.')],
     };
   }),
   rule({

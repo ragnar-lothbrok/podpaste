@@ -45,3 +45,9 @@ test('a command that is not marked never changes the cluster, and nothing sugges
     }
   }
 });
+
+test('the toleration snippet skips control plane and node problem taints', () => {
+  const fix = (taints: string[]) => analyze(`0/9 nodes are available: ${taints.map((t) => `3 node(s) had untolerated taint {${t}}`).join(', ')}.`).findings.find((f) => f.rule === 'unschedulable-taint')!.fixes.map((f) => f.body).join();
+  assert.match(fix(['node-role.kubernetes.io/control-plane: ', 'dedicated: gpu']), /key: "dedicated"[\s\S]*value: "gpu"/);
+  assert.equal(fix(['node-role.kubernetes.io/control-plane: ', 'node.kubernetes.io/unreachable: ']), '');
+});
