@@ -4,85 +4,262 @@
   "title": "podpaste report",
   "type": "object",
   "additionalProperties": false,
-  "required": ["tool", "version", "detected", "pods", "findings", "askFor", "notes"],
+  "required": [
+    "tool",
+    "version",
+    "detected",
+    "pods",
+    "findings",
+    "askFor",
+    "notes"
+  ],
   "properties": {
-    "tool": { "const": "podpaste" },
-    "version": { "type": "string" },
-    "detected": { "type": "array", "items": { "$ref": "#/$defs/detected" } },
-    "pods": { "type": "array", "items": { "$ref": "#/$defs/pod" } },
-    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
-    "askFor": { "type": "array", "items": { "$ref": "#/$defs/command" } },
-    "notes": { "type": "array", "items": { "type": "string" } }
+    "tool": {
+      "const": "podpaste"
+    },
+    "version": {
+      "type": "string"
+    },
+    "detected": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/detected"
+      }
+    },
+    "pods": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/pod"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "askFor": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/command"
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
   },
   "$defs": {
     "detected": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "source", "from", "to"],
+      "required": [
+        "kind",
+        "source",
+        "from",
+        "to"
+      ],
       "properties": {
-        "kind": { "enum": ["describe", "yaml", "json", "events", "pod table", "logs"] },
-        "source": { "type": "string" },
-        "from": { "type": "integer", "minimum": 1 },
-        "to": { "type": "integer", "minimum": 1 },
-        "note": { "type": "string" }
+        "kind": {
+          "enum": [
+            "describe",
+            "yaml",
+            "json",
+            "events",
+            "pod table",
+            "logs"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "note": {
+          "type": "string"
+        }
       }
     },
     "pod": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["healthyNow"],
+      "required": [
+        "healthyNow",
+        "findings"
+      ],
       "properties": {
-        "name": { "type": "string" },
-        "namespace": { "type": "string" },
-        "status": { "type": "string" },
-        "healthyNow": { "type": "boolean" }
+        "name": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "healthyNow": {
+          "type": "boolean"
+        },
+        "findings": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many findings name this pod."
+        },
+        "top": {
+          "type": "string",
+          "description": "The title of the first finding for this pod. Left out when there is none."
+        }
       }
     },
     "command": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["run", "why", "changesCluster"],
+      "required": [
+        "run",
+        "why",
+        "changesCluster"
+      ],
       "properties": {
-        "run": { "type": "string" },
-        "why": { "type": "string" },
-        "changesCluster": { "type": "boolean" }
+        "run": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        },
+        "changesCluster": {
+          "type": "boolean"
+        }
       }
     },
     "finding": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["rule", "title", "role", "explanation", "confidence", "evidence", "next", "fixes", "docs"],
+      "required": [
+        "rule",
+        "title",
+        "role",
+        "explanation",
+        "confidence",
+        "evidence",
+        "next",
+        "fixes",
+        "docs"
+      ],
       "properties": {
-        "rule": { "type": "string" },
-        "title": { "type": "string" },
-        "role": { "enum": ["cause", "clue"] },
-        "pod": { "type": "string" },
-        "namespace": { "type": "string" },
-        "container": { "type": "string" },
-        "explanation": { "type": "string" },
+        "rule": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "cause",
+            "clue"
+          ]
+        },
+        "pod": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "container": {
+          "type": "string"
+        },
+        "object": {
+          "type": "string",
+          "description": "Set in place of pod when the finding is about a Job, CronJob or Deployment, for example job/nightly-report."
+        },
+        "explanation": {
+          "type": "string"
+        },
         "confidence": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["level", "reason"],
-          "properties": { "level": { "enum": ["high", "medium", "low"] }, "reason": { "type": "string" } }
+          "required": [
+            "level",
+            "reason"
+          ],
+          "properties": {
+            "level": {
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
         },
         "evidence": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["source", "line", "text"],
-            "properties": { "source": { "type": "string" }, "line": { "type": "integer", "minimum": 1 }, "text": { "type": "string" } }
+            "required": [
+              "source",
+              "line",
+              "text"
+            ],
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "text": {
+                "type": "string"
+              }
+            }
           }
         },
-        "next": { "type": "array", "items": { "$ref": "#/$defs/command" } },
+        "next": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/command"
+          }
+        },
         "fixes": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["kind", "body", "why", "changesCluster"],
-            "properties": { "kind": { "enum": ["yaml", "command"] }, "body": { "type": "string" }, "why": { "type": "string" }, "changesCluster": { "type": "boolean" } }
+            "required": [
+              "kind",
+              "body",
+              "why",
+              "changesCluster"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "yaml",
+                  "command"
+                ]
+              },
+              "body": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              },
+              "changesCluster": {
+                "type": "boolean"
+              }
+            }
           }
         },
         "docs": {
@@ -90,8 +267,18 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["label", "url"],
-            "properties": { "label": { "type": "string" }, "url": { "type": "string" } }
+            "required": [
+              "label",
+              "url"
+            ],
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
           }
         }
       }

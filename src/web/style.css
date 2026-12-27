@@ -30,8 +30,17 @@ button:hover, select:hover { border-color: var(--accent); }
 .bar h2 { font-size: 1rem; margin-right: auto; }
 textarea { display: block; width: 100%; height: min(68vh, 720px); padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); resize: vertical; white-space: pre; overflow: auto; }
 .detected { margin-top: 8px; font-size: .8125rem; color: var(--soft); overflow-wrap: anywhere; }
-.empty, .none, .ask, .finding { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 20px; }
+.empty, .none, .ask, .finding, .summary { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 20px; }
 .empty { color: var(--soft); }
+.summary h3 { font-size: 1rem; }
+.pods { list-style: none; margin: 10px 0 0; padding: 0; }
+.pods li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: .875rem; }
+.pods .pod { font: .8125rem/1.5 var(--mono); overflow-wrap: anywhere; text-align: left; }
+.pods button.pod { min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.pods .status { color: var(--soft); }
+.pods .what { grid-column: 1 / -1; }
+.pods .row-unexplained .what, .pods .row-healthy .what { color: var(--soft); }
+.finding:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 #report { display: grid; gap: 16px; }
 #report > * { min-width: 0; }
 .finding > * + *, .none > * + *, .ask > * + * { margin-top: 12px; }

@@ -86,3 +86,90 @@ export const crashed = (code: number, reason = 'Error', more: Ct = {}): Ct =>
   ({ state: { is: 'Waiting', reason: 'CrashLoopBackOff' }, last: { is: 'Terminated', reason, code }, restarts: 5, ...more });
 export const waiting = (reason: string, more: Ct = {}): Ct => ({ state: { is: 'Waiting', reason }, ...more });
 export const ready: Ct = { state: { is: 'Running' }, ready: true };
+
+/** `kubectl describe job`, `cronjob` and `deployment`. Layout follows kubectl v1.31, and v1.18 for the "old" Job. */
+const template = (name: string) => [
+  'Pod Template:',
+  `  Labels:  app=${name}`,
+  '  Containers:',
+  `   ${name}:`,
+  `    Image:        registry.example.com/shop/${name}:3.1`,
+  '    Port:         <none>',
+  '    Environment:  <none>',
+  '    Mounts:       <none>',
+  '  Volumes:        <none>',
+];
+const eventTable = (events?: string[]) => (events?.length
+  ? ['Events:', '  Type     Reason     Age                From               Message', '  ----     ------     ----               ----               -------', ...events]
+  : ['Events:  <none>']);
+
+export function describeJob(o: { kubectl?: 'old' | 'new'; name?: string; deadline?: number; failed?: number; suspend?: boolean; events?: string[] } = {}): string {
+  const old = o.kubectl === 'old';
+  return [
+    `Name:             ${o.name ?? 'nightly-report-28391040'}`,
+    'Namespace:        shop',
+    'Selector:         controller-uid=3f6a1c1e-52d4-4a0b-9d3e-8a1f5b7c2d10',
+    'Labels:           app=report',
+    'Annotations:      <none>',
+    'Controlled By:    CronJob/nightly-report',
+    'Parallelism:      1',
+    'Completions:      1',
+    ...(old ? [] : ['Completion Mode:  NonIndexed', `Suspend:          ${o.suspend ?? false}`, 'Backoff Limit:    6']),
+    'Start Time:       Tue, 08 Dec 2026 02:00:00 +0000',
+    ...(o.deadline ? [`Active Deadline Seconds:  ${o.deadline}s`] : []),
+    `Pods Statuses:    ${old ? `0 Running / 0 Succeeded / ${o.failed ?? 0} Failed` : `0 Active (0 Ready) / 0 Succeeded / ${o.failed ?? 0} Failed`}`,
+    ...template('report'),
+    ...eventTable(o.events),
+    '',
+  ].join('\n');
+}
+
+export function describeCronJob(o: { suspend?: boolean; policy?: string; schedule?: string; deadline?: number; events?: string[] } = {}): string {
+  return [
+    'Name:                          nightly-report',
+    'Namespace:                     shop',
+    'Labels:                        <none>',
+    'Annotations:                   <none>',
+    `Schedule:                      ${o.schedule ?? '0 2 * * *'}`,
+    `Concurrency Policy:            ${o.policy ?? 'Allow'}`,
+    `Suspend:                       ${o.suspend ? 'True' : 'False'}`,
+    'Successful Job History Limit:  3',
+    'Failed Job History Limit:      1',
+    `Starting Deadline Seconds:     ${o.deadline ? `${o.deadline}s` : '<unset>'}`,
+    'Selector:                      <unset>',
+    'Parallelism:                   <unset>',
+    'Completions:                   <unset>',
+    ...template('report'),
+    'Last Schedule Time:  Tue, 08 Dec 2026 02:00:00 +0000',
+    'Active Jobs:         <none>',
+    ...eventTable(o.events),
+    '',
+  ].join('\n');
+}
+
+export function describeDeployment(o: { available?: boolean; progressing?: 'done' | 'working' | 'timeout'; events?: string[] } = {}): string {
+  const stuck = o.progressing === 'timeout';
+  const reason = { done: 'NewReplicaSetAvailable', working: 'ReplicaSetUpdated', timeout: 'ProgressDeadlineExceeded' }[o.progressing ?? 'done'];
+  return [
+    'Name:                   web',
+    'Namespace:              shop',
+    'CreationTimestamp:      Tue, 08 Dec 2026 09:00:00 +0000',
+    'Labels:                 app=web',
+    'Annotations:            deployment.kubernetes.io/revision: 5',
+    'Selector:               app=web',
+    `Replicas:               3 desired | 1 updated | 4 total | ${o.available === false ? 1 : 3} available | ${o.available === false ? 3 : 1} unavailable`,
+    'StrategyType:           RollingUpdate',
+    'MinReadySeconds:        0',
+    'RollingUpdateStrategy:  25% max unavailable, 25% max surge',
+    ...template('web'),
+    'Conditions:',
+    '  Type           Status  Reason',
+    '  ----           ------  ------',
+    `  Available      ${o.available === false ? 'False   MinimumReplicasUnavailable' : 'True    MinimumReplicasAvailable'}`,
+    `  Progressing    ${stuck ? 'False' : 'True '}   ${reason}`,
+    'OldReplicaSets:  web-7c9d8b6f5 (3/3 replicas created)',
+    'NewReplicaSet:   web-5d4f6c7b8 (1/1 replicas created)',
+    ...eventTable(o.events ?? [normal('ScalingReplicaSet', 'Scaled up replica set web-5d4f6c7b8 to 1', 'deployment-controller')]),
+    '',
+  ].join('\n');
+}

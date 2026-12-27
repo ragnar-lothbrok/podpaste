@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { crashed, describePod } from './helpers.ts';
+import { crashed, describeDeployment, describeJob, describePod, ready, waiting, warn } from './helpers.ts';
 
 const cli = (args: string[], input = '') => spawnSync(process.execPath, ['src/cli.ts', ...args], { input, encoding: 'utf8' });
 const text = describePod({ containers: [crashed(137, 'OOMKilled', { limit: '64Mi' })] });
@@ -40,5 +40,64 @@ test('--help, --version and --rules, and the README names every option', () => {
   assert.equal(cli(['-v']).status, 0);
   assert.match(cli(['--rules']).stdout, /^oom-killed /);
   const readme = readFileSync('README.md', 'utf8');
-  for (const [, option] of help.stdout.matchAll(/^  (--[a-z]+)/gm)) assert.ok(readme.includes(`\`${option}\``), option);
+  for (const [, option] of help.stdout.matchAll(/^  (--[a-z-]+)/gm)) assert.ok(readme.includes(`\`${option}\``), option);
+});
+
+const table = (rows: string[]) => ['NAME                      READY   STATUS             RESTARTS   AGE', ...rows].join('\n');
+const many = `${table(['api-1   1/1     Running            0          3d', 'api-2   1/1     Running            0          3d', 'jobs-1  0/1     Pending            0          9m', 'web-1   0/1     ImagePullBackOff   0          14m'])}\n\n${describePod({ name: 'orders-1', containers: [crashed(137, 'OOMKilled')] })}`;
+
+test('four or more pods get a summary before the details, with failing pods first', () => {
+  const r = cli([], many);
+  assert.equal(r.status, 0);
+  const lines = r.stdout.split('\n');
+  const at = lines.findIndex((l) => l.startsWith('Pods: 5 named, 2 with findings, 1 not healthy and not explained, 2 healthy'));
+  assert.ok(at >= 0, r.stdout);
+  assert.match(lines[at + 1], /^ {2}web-1\s+ImagePullBackOff\s+The image could not be pulled/);
+  assert.match(lines[at + 2], /^ {2}orders-1\s+Running\s+Container was killed for running out of memory/);
+  assert.match(lines[at + 3], /^ {2}jobs-1\s+Pending\s+no rule matched/);
+  assert.equal(lines[at + 4], '', 'healthy pods are only counted');
+  assert.match(r.stdout, /1\. Container was killed[\s\S]*Evidence:/, 'details still follow');
+});
+test('a pod that runs but is not ready is not counted as healthy', () => {
+  const r = cli(['--summary'], table(['api-1   1/1     Running   0          3d', 'api-2   0/1     Running   0          3d', 'api-3   2/2     Running   0          3d']));
+  assert.match(r.stdout, /^Pods: 3 named, 0 with findings, 1 not healthy and not explained, 2 healthy\n {2}api-2\s+Running\s+no rule matched/m);
+});
+test('fewer than four pods get no summary unless asked', () => {
+  assert.doesNotMatch(cli([], text).stdout, /^Pods: /m);
+  const r = cli(['--summary'], text);
+  assert.match(r.stdout, /^Pods: 1 named, 1 with findings/m);
+});
+test('--summary leaves out the details and says how to get them', () => {
+  const r = cli(['--summary'], many);
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /Evidence:|To confirm:|Possible fixes:/);
+  assert.match(r.stdout, /2 findings in all\. Run again without --summary/);
+  const job = cli(['--summary'], describeJob({ events: [warn('BackoffLimitExceeded', 'Job has reached the specified backoff limit', 'job-controller')] }));
+  assert.match(job.stdout, /job\/nightly-report-28391040\s+The Job gave up/);
+  assert.match(cli(['--summary'], describePod({ containers: [ready] })).stdout, /No rule matched\./);
+});
+test('the JSON report counts the findings of each pod', () => {
+  const r = JSON.parse(cli(['--json'], many).stdout);
+  assert.deepEqual(r.pods.map((p: { name: string; findings: number; top?: string }) => [p.name, p.findings, p.top]), [
+    ['api-1', 0, undefined], ['api-2', 0, undefined], ['jobs-1', 0, undefined], ['web-1', 1, 'The image could not be pulled, but the text does not say why'], ['orders-1', 1, 'Container was killed for running out of memory'],
+  ]);
+});
+test('the exit status stays 0 for a found cause unless --fail-on-cause is given', () => {
+  assert.equal(cli([], text).status, 0);
+  assert.equal(cli(['--json'], text).status, 0);
+  assert.equal(cli(['--fail-on-cause'], text).status, 3);
+  assert.equal(cli(['--fail-on-cause', '--json'], text).status, 3);
+  assert.equal(cli(['--fail-on-cause', '--summary', '--share'], text).status, 3);
+});
+test('--fail-on-cause does not fail on clues, low confidence, healthy pods or nothing found', () => {
+  const ok = (input: string, why: string) => assert.equal(cli(['--fail-on-cause'], input).status, 0, why);
+  ok(describePod({ containers: [crashed(137)] }), 'exit code 137 alone is a clue');
+  ok(describePod({ containers: [ready] }), 'healthy');
+  ok(describePod({ containers: [ready], events: [warn('Failed', 'Error: secret "db-login" not found')] }), 'a cause, but the pod runs now');
+  ok(table(['web-1   0/1     ImagePullBackOff   0          14m']), 'a clue from the pod list');
+  ok(describeDeployment({ progressing: 'timeout' }), 'a stuck rollout is a clue');
+  ok('ERROR something broke', 'no rule matched');
+  assert.equal(cli(['--fail-on-cause'], describePod({ status: 'Pending', containers: [waiting('CreateContainerConfigError')], events: [warn('Failed', 'Error: secret "db-login" not found')] })).status, 3, 'a cause on a pod that is not running');
+  assert.equal(cli(['--fail-on-cause'], describeJob({ deadline: 60, events: [warn('DeadlineExceeded', 'Job was active longer than specified deadline', 'job-controller')] })).status, 3, 'a cause on a Job');
+  assert.equal(cli(['--fail-on-cause'], '').status, 2, 'nothing to read is still 2');
 });

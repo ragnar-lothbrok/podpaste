@@ -11,7 +11,7 @@ mkdirSync('_site');
 await build({ entryPoints: ['src/cli.ts'], bundle: true, platform: 'neutral', external: ['node:*'], target: 'node20', format: 'esm', outfile: 'dist/podpaste.mjs', banner: { js: `#!/usr/bin/env node\n${licence}` } });
 chmodSync('dist/podpaste.mjs', 0o755);
 
-const order = ['oom-killed.txt', 'exit-137-liveness.txt', 'image-denied.txt', 'image-and-memory.yaml', 'unschedulable.txt', 'missing-secret-key.txt', 'init-and-logs.txt', 'command-finished.txt', 'events-table.txt'];
+const order = ['oom-killed.txt', 'exit-137-liveness.txt', 'image-denied.txt', 'image-and-memory.yaml', 'unschedulable.txt', 'missing-secret-key.txt', 'init-and-logs.txt', 'command-finished.txt', 'events-table.txt', 'job-gave-up.txt', 'rollout-and-pods.txt', 'python-crash.txt'];
 const samples = Object.fromEntries(order.filter((f) => readdirSync('samples').includes(f)).map((f) => [f, readFileSync(`samples/${f}`, 'utf8')]));
 await build({ entryPoints: ['src/web/app.ts'], bundle: true, minify: true, target: 'es2022', format: 'esm', outfile: '_site/app.js', banner: { js: licence }, define: { SAMPLES: JSON.stringify(samples) } });
 for (const f of ['index.html', 'style.css', 'icon.svg']) cpSync(`src/web/${f}`, `_site/${f}`);

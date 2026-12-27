@@ -35,6 +35,8 @@ export interface PodEvent {
   span: Span;
   /** For example `pod/web-1`. Only known from an events table or YAML. */
   object?: string;
+  /** Namespace of that object, when the text gives it. */
+  namespace?: string;
   container?: string;
   /** A message pasted on its own, without the event row around it. */
   loose?: boolean;
@@ -53,6 +55,8 @@ export interface Pod {
   owner?: Fact;
   /** The STATUS column of `kubectl get pods`. */
   tableStatus?: Fact;
+  /** The READY column of `kubectl get pods`, for example `0/1`. */
+  tableReady?: Fact;
   conditions: { type: string; status: string; reason?: string; message?: Fact; span: Span }[];
   containers: Container[];
   events: PodEvent[];
@@ -85,6 +89,8 @@ export interface Finding {
   pod?: string;
   namespace?: string;
   container?: string;
+  /** Set when the finding is about a Job, CronJob or Deployment and not a pod, for example `job/nightly`. */
+  object?: string;
   explanation: string;
   confidence: { level: Level; reason: string };
   evidence: Evidence[];
@@ -97,7 +103,8 @@ export interface Report {
   tool: string;
   version: string;
   detected: Detected[];
-  pods: { name?: string; namespace?: string; status?: string; healthyNow: boolean }[];
+  /** Each named pod, with how many findings it has and the title of the first one. */
+  pods: { name?: string; namespace?: string; status?: string; healthyNow: boolean; findings: number; top?: string }[];
   findings: Finding[];
   /** What else to paste, when the text so far is not enough. */
   askFor: Command[];

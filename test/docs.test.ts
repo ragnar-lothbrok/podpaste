@@ -21,13 +21,15 @@ test('the rules page lists every rule', () => {
 test('the reference names every command line option and export', async () => {
   const html = read('docs/reference.html');
   const help = spawnSync(process.execPath, ['src/cli.ts', '--help'], { encoding: 'utf8' }).stdout;
-  for (const [, option] of help.matchAll(/^  (--[a-z]+)/gm)) assert.ok(html.includes(`<code>${option}</code>`), option);
+  for (const [, option] of help.matchAll(/^  (--[a-z-]+)/gm)) assert.ok(html.includes(`<code>${option}</code>`), option);
   const engine = await import('../src/engine/index.ts');
   for (const name of Object.keys(engine)) if (!['CHANGES', 'MASK_NOTICE'].includes(name)) assert.ok(html.includes(`<code>${name}`), `export ${name}`);
 });
 
 test('the version is the same everywhere', () => {
   assert.equal(JSON.parse(read('package.json')).version, VERSION);
+  const lock = JSON.parse(read('package-lock.json'));
+  assert.deepEqual([lock.version, lock.packages[''].version], [VERSION, VERSION]);
 });
 
 /** A small checker for the parts of JSON Schema that the report schema uses. */
@@ -59,7 +61,7 @@ test('real reports match docs/report.schema.json, and every field in it is used'
   const schema = JSON.parse(read('docs/report.schema.json'));
   const seen = new Set<string>();
   const texts = readdirSync('samples').map((f) => read(`samples/${f}`));
-  texts.push('hello', 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\n');
+  texts.push('hello', 'apiVersion: v1\nkind: Service\nmetadata:\n  name: api\n');
   for (const text of texts) {
     const report = analyze(text);
     check(JSON.parse(JSON.stringify(report)), schema, schema, 'report', seen);

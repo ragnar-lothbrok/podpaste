@@ -14,6 +14,8 @@ const GROUPS: [string, RegExp][] = [
   ['ConfigMaps and Secrets', /^(configmap|secret|config-key)/],
   ['Probes', /^(liveness|readiness|startup)/],
   ['Scheduling', /^unschedulable/],
+  ['Jobs, CronJobs and rollouts', /^(job|cronjob|rollout|deployment)/],
+  ['Application logs', /^log-/],
   ['Init containers, volumes, eviction, security and the rest', /./],
 ];
 
@@ -65,7 +67,7 @@ export function generated(): Record<string, string> {
   const report = analyze(readFileSync('samples/missing-secret-key.txt', 'utf8'));
   const example = `<pre><code>${esc(JSON.stringify(report, null, 2))}</code></pre>`;
   return {
-    'README.md': between(readFileSync('README.md', 'utf8'), 'rules', table),
+    'README.md': between(readFileSync('README.md', 'utf8'), 'rules', table).replace(/^- \d+ rules for the common failures/m, `- ${rules.length} rules for the common failures`),
     'docs/rules.html': rulesPage(),
     'docs/index.html': page('Overview', 'index.html', index(rules.length)),
     'docs/reference.html': page('Reference', 'reference.html', between(reference, 'example', example)),

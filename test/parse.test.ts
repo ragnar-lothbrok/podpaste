@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyze, Masker, parse } from '../src/engine/index.ts';
 import { EVENTS_113, EVENTS_NEW, POD_JSON, POD_YAML } from './fixtures.ts';
-import { crashed, describePod, normal, ready, warn } from './helpers.ts';
+import { crashed, describeJob, describePod, normal, ready, warn } from './helpers.ts';
 
 const ids = (t: string) => analyze(t).findings.map((f) => f.rule);
 const kinds = (t: string) => analyze(t).detected.map((d) => d.kind);
@@ -29,11 +29,44 @@ test('JSON log lines are logs, not Kubernetes objects', () => {
   assert.deepEqual(kinds('{"level":"error","msg":"boom"}\n{"level":"info","msg":"bye"}'), ['logs']);
 });
 
-test('YAML that is not a pod is skipped and named', () => {
-  const r = analyze('apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\nspec:\n  replicas: 1\n');
+test('YAML of a kind that is not read is skipped and named', () => {
+  const r = analyze('apiVersion: v1\nkind: Service\nmetadata:\n  name: api\nspec:\n  type: ClusterIP\n');
   assert.equal(r.findings.length, 0);
-  assert.match(r.detected[0].note!, /Deployment/);
+  assert.match(r.detected[0].note!, /skipped Service/);
   assert.ok(r.askFor.length);
+});
+
+test('a healthy Deployment as YAML is read, and gives no finding and no note', () => {
+  const r = analyze('apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\nspec:\n  replicas: 1\nstatus:\n  conditions:\n  - reason: MinimumReplicasAvailable\n    status: "True"\n    type: Available\n');
+  assert.equal(r.findings.length, 0);
+  assert.equal(r.detected[0].note, undefined);
+});
+
+test('a Job, CronJob or Deployment gets a finding of its own, with its name and namespace and no pod', () => {
+  const job = analyze(describeJob({ failed: 7, events: [warn('BackoffLimitExceeded', 'Job has reached the specified backoff limit', 'job-controller')] }));
+  assert.deepEqual([job.findings[0].object, job.findings[0].namespace, job.findings[0].pod], ['job/nightly-report-28391040', 'shop', undefined]);
+  assert.match(job.detected[0].note!, /a Job/);
+  assert.equal(job.pods.length, 0);
+  const json = analyze(JSON.stringify({ apiVersion: 'batch/v1', kind: 'Job', metadata: { name: 'load-1', namespace: 'jobs' }, spec: { backoffLimit: 2 }, status: { conditions: [{ type: 'Failed', status: 'True', reason: 'BackoffLimitExceeded', message: 'Job has reached the specified backoff limit' }] } }, null, 2));
+  assert.deepEqual([json.findings[0].rule, json.findings[0].object, json.findings[0].namespace], ['job-backoff-limit', 'job/load-1', 'jobs']);
+  assert.match(json.findings[0].explanation, /backoff limit 2/);
+});
+
+test('two Jobs in one paste each get their own finding, and a pod next to them keeps its own', () => {
+  const gaveUp = warn('BackoffLimitExceeded', 'Job has reached the specified backoff limit', 'job-controller');
+  const r = analyze([describeJob({ name: 'load-1', events: [gaveUp] }), describeJob({ name: 'load-2', events: [gaveUp] }), describePod({ name: 'load-2-x7k2p', owner: 'Job/load-2', containers: [crashed(137, 'OOMKilled')] })].join('\n'));
+  assert.deepEqual(r.findings.map((f) => [f.rule, f.object ?? f.pod]), [['oom-killed', 'load-2-x7k2p'], ['job-backoff-limit', 'job/load-1'], ['job-backoff-limit', 'job/load-2']]);
+});
+
+test('a ReplicaFailure condition on a Deployment is read, so the quota rule can answer', () => {
+  const r = analyze('apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\n  namespace: shop\nstatus:\n  conditions:\n  - message: \'pods "api-6d5f9c7b8-4kz8n" is forbidden: exceeded quota: team, requested: requests.cpu=1, used: requests.cpu=4, limited: requests.cpu=4\'\n    reason: FailedCreate\n    status: "True"\n    type: ReplicaFailure\n');
+  assert.deepEqual(r.findings.map((f) => f.rule), ['quota-exceeded']);
+});
+
+test('names in commands for a Job are checked like pod names', () => {
+  const r = analyze(describeJob({ name: 'x;curl${IFS}evil', events: [warn('BackoffLimitExceeded', 'Job has reached the specified backoff limit', 'job-controller')] }));
+  assert.ok(r.findings[0].next.every((c) => !c.run.includes('curl')));
+  assert.match(r.findings[0].next[0].run, /job-name=<job>/);
 });
 
 test('events as YAML objects', () => {
@@ -154,5 +187,13 @@ test('masking and parsing stay fast on long odd lines', () => {
     analyze(t);
     new Masker(t).mask(t);
   }
+  assert.ok(Date.now() - start < 3000, `took ${Date.now() - start} ms`);
+});
+
+test('the log, Job and rollout patterns stay fast on hostile input', () => {
+  const texts = [`Exception in thread "${'a'.repeat(300_000)}`, 'Caused by: '.repeat(30_000), `Traceback (most recent call last)\n${'aaaa.'.repeat(60_000)}\n`, `Uncaught ${'E'.repeat(300_000)}`,
+    'panic: '.repeat(60_000), `Waiting for deployment "${'x'.repeat(300_000)}`, `Name: a\nNamespace: b\nStrategyType: x\nConditions:\n${'  Available '.repeat(60_000)}`, `${describePod({ containers: [crashed(1)] })}\n${'Error: Cannot find module \''.repeat(20_000)}`];
+  const start = Date.now();
+  for (const t of texts) analyze(t);
   assert.ok(Date.now() - start < 3000, `took ${Date.now() - start} ms`);
 });

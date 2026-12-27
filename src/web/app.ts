@@ -1,4 +1,4 @@
-import { analyze, CHANGES, maskReport, renderText, rules, type Command, type Finding, type Fix, type Report } from '../engine/index.ts';
+import { analyze, CHANGES, maskReport, podSummary, renderText, rules, SUMMARY_FROM, type Command, type Finding, type Fix, type Report } from '../engine/index.ts';
 
 declare const SAMPLES: Record<string, string>;
 
@@ -47,7 +47,7 @@ function jump(line: number): void {
 }
 
 function card(f: Finding): HTMLElement {
-  const where = [f.pod && `pod ${f.pod}`, f.container && `container ${f.container}`].filter(Boolean).join(', ');
+  const where = [f.object, f.pod && `pod ${f.pod}`, f.container && `container ${f.container}`].filter(Boolean).join(', ');
   const evidence = el('ol', 'evidence');
   for (const e of f.evidence) {
     const b = el('button', '', String(e.line)) as HTMLButtonElement;
@@ -76,7 +76,34 @@ function card(f: Finding): HTMLElement {
     links.append(...(i ? [', '] : []), a);
   });
   parts.push(links);
-  return el('article', `finding ${f.role}`, ...parts);
+  const a = el('article', `finding ${f.role}`, ...parts);
+  if (f.pod) a.dataset.pod = f.pod;
+  a.tabIndex = -1;
+  return a;
+}
+
+/** One line per pod, shown when many pods were pasted. A pod with findings jumps to its first one. */
+function summary(r: Report): HTMLElement {
+  const rows = podSummary(r);
+  const healthy = rows.filter((x) => x.state === 'healthy');
+  const list = el('ul', 'pods');
+  for (const x of rows.filter((y) => y.state !== 'healthy')) {
+    const what = x.top ? `${x.top}${x.findings > 1 ? ` (+${x.findings - 1} more)` : ''}` : 'no rule matched';
+    const name = el(x.top ? 'button' : 'span', 'pod', x.name);
+    if (x.top) {
+      (name as HTMLButtonElement).type = 'button';
+      name.addEventListener('click', () => {
+        const target = [...document.querySelectorAll<HTMLElement>('.finding')].find((c) => c.dataset.pod === x.name);
+        target?.scrollIntoView({ block: 'start' });
+        target?.focus({ preventScroll: true });
+      });
+    }
+    list.append(el('li', `row-${x.state}`, name, ...(x.status ? [el('span', 'status', x.status)] : []), el('span', 'what', what)));
+  }
+  // Findings about a Job, CronJob or Deployment name no pod, so they get a row of their own.
+  for (const f of r.findings.filter((x) => !x.pod && x.object)) list.append(el('li', 'row-finding', el('span', 'pod', f.object!), el('span', 'what', f.title)));
+  if (healthy.length) list.append(el('li', 'row-healthy', el('span', 'what', `${healthy.length} ${healthy.length > 1 ? 'pods look' : 'pod looks'} healthy`)));
+  return el('div', 'summary', el('h3', '', `${rows.length} pods`), list);
 }
 
 let report: Report | undefined;
@@ -103,6 +130,7 @@ function show(): void {
     nodes.push(el('div', 'none', el('h3', '', fine ? 'This pod looks healthy' : 'No rule matched'),
       el('p', '', fine ? 'It is running and ready, and nothing in the text matches a known problem.' : 'That does not mean the pod is fine. The text may lack the part that shows the problem, or no rule covers it yet.')));
   }
+  if (report.pods.length >= SUMMARY_FROM) nodes.unshift(summary(report));
   if (report.askFor.length) nodes.push(el('div', 'ask', el('h3', '', 'What to paste next'), el('ul', 'steps', ...report.askFor.map(commandItem))));
   for (const n of report.notes) nodes.push(el('p', 'note', n));
   out.replaceChildren(...nodes);

@@ -6,6 +6,8 @@ export interface Message { text: string; span: Span; reason: string; container?:
 
 export interface Match {
   container?: string;
+  /** Set by rules about a Job, CronJob or Deployment. The finding then names that object and not a pod. */
+  workload?: { object?: string; namespace?: string };
   role?: Role;
   title?: string;
   explanation: string;

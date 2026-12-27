@@ -246,7 +246,7 @@ export const exitRules: Rule[] = [
     docs: [docs.debugPods, docs.init],
     check: (ctx) => {
       if (ctx.healthy) return [];
-      const hits = ctx.logHits(/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|connection refused|no such host|could not translate host name|Temporary failure in name resolution|UnknownHostException|Name or service not known/i);
+      const hits = ctx.logHits(/\b(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN)\b|connection refused|no such host|could not translate host name|Temporary failure in name resolution|UnknownHostException|Name or service not known/i);
       if (!hits.length) return [];
       const failing = ctx.exits().find((e) => e.code !== 0);
       return [{

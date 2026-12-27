@@ -5,5 +5,7 @@ import { imageRules } from './images.ts';
 import { platformRules } from './platform.ts';
 import { probeRules } from './probes.ts';
 import { schedulingRules } from './scheduling.ts';
+import { logRules } from './logs.ts';
+import { workloadRules } from './workloads.ts';
 
-export const rules: Rule[] = [...exitRules, ...imageRules, ...configRules, ...probeRules, ...schedulingRules, ...platformRules];
+export const rules: Rule[] = [...exitRules, ...imageRules, ...configRules, ...probeRules, ...schedulingRules, ...platformRules, ...workloadRules, ...logRules];

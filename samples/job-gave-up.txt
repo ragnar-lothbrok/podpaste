@@ -1,0 +1,28 @@
+$ kubectl describe job nightly-report-28391040 -n shop
+Name:             nightly-report-28391040
+Namespace:        shop
+Selector:         controller-uid=3f6a1c1e-52d4-4a0b-9d3e-8a1f5b7c2d10
+Labels:           app=report
+Annotations:      <none>
+Controlled By:    CronJob/nightly-report
+Parallelism:      1
+Completions:      1
+Completion Mode:  NonIndexed
+Suspend:          false
+Backoff Limit:    6
+Start Time:       Tue, 08 Dec 2026 02:00:00 +0000
+Pods Statuses:    0 Active (0 Ready) / 0 Succeeded / 7 Failed
+Pod Template:
+  Labels:  app=report
+  Containers:
+   report:
+    Image:        registry.example.com/shop/report:3.1
+    Port:         <none>
+    Environment:  <none>
+    Mounts:       <none>
+  Volumes:        <none>
+Events:
+  Type     Reason     Age                From               Message
+  ----     ------     ----               ----               -------
+  Normal   SuccessfulCreate  59s                job-controller     Created pod: nightly-report-28391040-x7k2p
+  Warning  BackoffLimitExceeded  12s (x3 over 58s)  job-controller     Job has reached the specified backoff limit

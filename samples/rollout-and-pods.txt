@@ -1,0 +1,40 @@
+$ kubectl get pods -n shop
+NAME                      READY   STATUS             RESTARTS      AGE
+api-6d5f9c7b8-m2xkq       1/1     Running            0             3d
+orders-58c7d9f4b6-zk2vd   0/1     CrashLoopBackOff   12 (2m ago)   41m
+web-5d4f6c7b8-q9w2r       0/1     ImagePullBackOff   0             14m
+web-7c9d8b6f5-4kz8n       1/1     Running            0             2d
+web-7c9d8b6f5-b7x3m       1/1     Running            0             2d
+web-7c9d8b6f5-jt6pd       1/1     Running            0             2d
+
+$ kubectl describe deployment web -n shop
+Name:                   web
+Namespace:              shop
+CreationTimestamp:      Tue, 08 Dec 2026 09:00:00 +0000
+Labels:                 app=web
+Annotations:            deployment.kubernetes.io/revision: 5
+Selector:               app=web
+Replicas:               3 desired | 1 updated | 4 total | 3 available | 1 unavailable
+StrategyType:           RollingUpdate
+MinReadySeconds:        0
+RollingUpdateStrategy:  25% max unavailable, 25% max surge
+Pod Template:
+  Labels:  app=web
+  Containers:
+   web:
+    Image:        registry.example.com/shop/web:3.1
+    Port:         <none>
+    Environment:  <none>
+    Mounts:       <none>
+  Volumes:        <none>
+Conditions:
+  Type           Status  Reason
+  ----           ------  ------
+  Available      True    MinimumReplicasAvailable
+  Progressing    False   ProgressDeadlineExceeded
+OldReplicaSets:  web-7c9d8b6f5 (3/3 replicas created)
+NewReplicaSet:   web-5d4f6c7b8 (1/1 replicas created)
+Events:
+  Type     Reason     Age                From               Message
+  ----     ------     ----               ----               -------
+  Normal   ScalingReplicaSet  59s                deployment-controller  Scaled up replica set web-5d4f6c7b8 to 1

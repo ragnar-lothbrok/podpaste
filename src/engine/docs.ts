@@ -27,5 +27,8 @@ export const docs = {
   podSecurity: k('Pod security standards', 'concepts/security/pod-security-standards/'),
   quota: k('Resource quotas', 'concepts/policy/resource-quotas/'),
   network: k('Network plugins', 'concepts/extend-kubernetes/compute-storage-net/network-plugins/'),
+  job: k('Jobs', 'concepts/workloads/controllers/job/'),
+  cronJob: k('CronJob', 'concepts/workloads/controllers/cron-jobs/'),
+  deployment: k('Deployments', 'concepts/workloads/controllers/deployment/'),
   hubLimits: { label: 'Docker Hub usage and limits', url: 'https://docs.docker.com/docker-hub/usage/' } as DocLink,
 };

@@ -37,7 +37,7 @@ Everything runs with `npm test`, after `npm run build`. Without a build, the tes
 | `test/parse.test.ts` | Input formats, old and new layouts, mixed pastes, broken and oversized input |
 | `test/mask.test.ts` | What masking hides and what it keeps |
 | `test/cli.test.ts` | Options, output and exit codes of the command line tool |
-| `test/samples.test.ts` | The expected answers for every file in `samples/` |
+| `test/samples.test.ts` | The expected answers for every file in `samples/`, and that the page offers each sample. Samples are written by `node scripts/samples.ts`, and the page takes its list from `scripts/build.mjs` |
 | `test/docs.test.ts` | That the docs match the code: rule list, options, exports and the report schema |
 | `test/built.test.ts` | That the built command line file runs on its own and the built page loads nothing from other sites |
 

@@ -13,6 +13,9 @@ const expected: Record<string, string[]> = {
   'init-and-logs.txt': ['init-failed', 'dependency-unreachable', 'exit-1'],
   'command-finished.txt': ['command-finished'],
   'events-table.txt': ['unschedulable-taint', 'crash-loop-no-detail'],
+  'job-gave-up.txt': ['job-backoff-limit'],
+  'rollout-and-pods.txt': ['rollout-stuck', 'crash-loop-no-detail', 'image-pull-no-detail'],
+  'python-crash.txt': ['log-code-missing', 'exit-1'],
   'healthy.txt': [],
 };
 for (const [name, ids] of Object.entries(expected)) {
@@ -24,4 +27,10 @@ test('the rule table in the README is up to date', async () => {
   const readme = readFileSync('README.md', 'utf8');
   assert.match(readme, new RegExp(`There are ${rules.length} rules`));
   for (const r of rules) assert.ok(readme.includes(`| \`${r.id}\` | ${r.about}`), r.id);
+});
+
+test('the page offers every sample except the healthy one', async () => {
+  const { readdirSync } = await import('node:fs');
+  const build = readFileSync('scripts/build.mjs', 'utf8');
+  for (const name of readdirSync('samples')) assert.equal(build.includes(`'${name}'`), name !== 'healthy.txt', name);
 });

@@ -1,4 +1,4 @@
-import { crashed, describePod, normal, ready, sched, waiting, warn, type Ct } from './helpers.ts';
+import { crashed, describeCronJob, describeDeployment, describeJob, describePod, normal, ready, sched, waiting, warn, type Ct } from './helpers.ts';
 
 /** For each rule: text that must match, and close text that must not. */
 export interface Case { match: Record<string, string>; miss: Record<string, string> }
@@ -20,6 +20,42 @@ const stuck = (reason: string, message: string, wait = 'ContainerCreating') => d
 const replicaSet = (message: string) => `LAST SEEN   TYPE      REASON         OBJECT                      MESSAGE
 42s         Warning   FailedCreate   replicaset/api-6d5f9c7b8    Error creating: ${message}
 50s         Normal    ScalingReplicaSet   deployment/api         Scaled up replica set api-6d5f9c7b8 to 1`;
+
+const GAVE_UP = warn('BackoffLimitExceeded', 'Job has reached the specified backoff limit', 'job-controller');
+const jobEvent = (type: string, reason: string, object: string, message: string) => `NAMESPACE   LAST SEEN   TYPE      REASON                 OBJECT                            MESSAGE
+shop        2m          ${type.padEnd(9)} ${reason.padEnd(22)} ${object.padEnd(33)} ${message}`;
+const jobYaml = (reason: string, message: string) => `apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nightly-report-28391040
+  namespace: shop
+spec:
+  activeDeadlineSeconds: 600
+  backoffLimit: 6
+status:
+  conditions:
+  - lastProbeTime: "2026-12-08T02:14:00Z"
+    message: ${message}
+    reason: ${reason}
+    status: "True"
+    type: Failed
+  failed: 7
+`;
+const deploymentYaml = (type: string, status: string, reason: string, message: string) => `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: shop
+spec:
+  replicas: 3
+status:
+  conditions:
+  - message: ${message}
+    reason: ${reason}
+    status: "${status}"
+    type: ${type}
+  unavailableReplicas: 2
+`;
 
 const NOT_FOUND = 'rpc error: code = NotFound desc = failed to pull and unpack image "registry.example.com/shop/api:2.3.1": failed to resolve reference "registry.example.com/shop/api:2.3.1": registry.example.com/shop/api:2.3.1: not found';
 const DENIED = 'rpc error: code = Unknown desc = Error response from daemon: pull access denied for shop/api, repository does not exist or may require \'docker login\': denied: requested access to the resource is denied';
@@ -88,7 +124,7 @@ export const cases: Record<string, Case> = {
   },
   'dependency-unreachable': {
     match: { 'database refused': `${crash(1)}\nError: connect ECONNREFUSED 10.96.12.4:5432`, 'log alone': 'dial tcp: lookup db.shop.svc: no such host' },
-    miss: {
+    miss: { 'python module error': `${crash(1)}\nModuleNotFoundError: No module named 'psycopg2'`, 
       'pod is fine now': `${describePod({ containers: [ready] })}\nwarn: connect ECONNREFUSED 10.96.12.4:5432, retrying\ninfo: connected`,
       'connection opened': `${crash(1)}\ninfo: connection accepted from 10.96.12.4`,
       'probe event, not a log': describePod({ containers: [{}], events: [warn('Unhealthy', 'Readiness probe failed: dial tcp 10.244.1.23:8080: connect: connection refused')] }),
@@ -234,5 +270,142 @@ export const cases: Record<string, Case> = {
   'pod-network-failed': {
     match: { cni: stuck('FailedCreatePodSandBox', 'Failed to create pod sandbox: rpc error: code = Unknown desc = failed to setup network for sandbox "9ac1": plugin type="bridge" failed (add): no available IP addresses') },
     miss: { 'recovered': describePod({ containers: [ready], events: [warn('FailedCreatePodSandBox', 'Failed to create pod sandbox: rpc error: code = Unknown desc = failed to setup network')] }), 'app network error': `${crash(1)}\nError: network is unreachable` },
+  },
+  'job-backoff-limit': {
+    match: {
+      describe: describeJob({ failed: 7, events: [normal('SuccessfulCreate', 'Created pod: nightly-report-28391040-x7k2p', 'job-controller'), GAVE_UP] }),
+      'kubectl 1.18': describeJob({ kubectl: 'old', failed: 7, events: [GAVE_UP] }),
+      'events table': jobEvent('Warning', 'BackoffLimitExceeded', 'job/nightly-report-28391040', 'Job has reached the specified backoff limit'),
+      yaml: jobYaml('BackoffLimitExceeded', 'Job has reached the specified backoff limit'),
+      'message alone': 'Job has reached the specified backoff limit',
+    },
+    miss: {
+      'job finished': describeJob({ events: [normal('SuccessfulCreate', 'Created pod: nightly-report-28391040-x7k2p', 'job-controller'), normal('Completed', 'Job completed', 'job-controller')] }),
+      'app retry text': `${crash(1)}\nerror: queue worker has reached the specified backoff limit for message 81`,
+    },
+  },
+  'job-deadline-exceeded': {
+    match: {
+      describe: describeJob({ deadline: 600, failed: 1, events: [warn('DeadlineExceeded', 'Job was active longer than specified deadline', 'job-controller')] }),
+      yaml: jobYaml('DeadlineExceeded', 'Job was active longer than specified deadline'),
+      pod: describePod({ status: 'Failed', reason: 'DeadlineExceeded', message: 'Pod was active on the node longer than the specified deadline', owner: 'Job/nightly-report-28391040', containers: [{ state: { is: 'Terminated', reason: 'Error', code: 137 } }] }),
+    },
+    miss: {
+      'gave up instead': describeJob({ deadline: 600, failed: 7, events: [GAVE_UP] }),
+      'app timeout': `${crash(1)}\nrpc error: code = DeadlineExceeded desc = context deadline exceeded`,
+    },
+  },
+  'cronjob-missed-runs': {
+    match: {
+      'kubectl 1.18, blocked': describeCronJob({ events: [warn('FailedNeedsStart', 'Cannot determine if job needs to be started: Too many missed start time (> 100). Set or decrease .spec.startingDeadlineSeconds or check clock skew', 'cronjob-controller')] }),
+      'warning only': describeCronJob({ events: [warn('TooManyMissedTimes', 'too many missed start times. Set or decrease .spec.startingDeadlineSeconds or check clock skew', 'cronjob-controller')] }),
+      'past the deadline': describeCronJob({ deadline: 10, events: [warn('MissSchedule', 'Missed scheduled time to start a job: Tue, 08 Dec 2026 02:00:00 +0000', 'cronjob-controller')] }),
+      'events table': jobEvent('Warning', 'TooManyMissedTimes', 'cronjob/nightly-report', 'too many missed start times: 214. Set or decrease .spec.startingDeadlineSeconds or check clock skew'),
+    },
+    miss: {
+      'runs fine': describeCronJob({ events: [normal('SuccessfulCreate', 'Created job nightly-report-28391040', 'cronjob-controller'), normal('SawCompletedJob', 'Saw completed job: nightly-report-28391040, status: Complete', 'cronjob-controller')] }),
+      'app text': `${crash(1)}\nwarning: scheduler missed scheduled time to start a job, skipping`,
+    },
+  },
+  'cronjob-previous-still-running': {
+    match: {
+      describe: describeCronJob({ policy: 'Forbid', events: [normal('JobAlreadyActive', 'Not starting job because prior execution is running and concurrency policy is Forbid', 'cronjob-controller')] }),
+      'events table': jobEvent('Normal', 'JobAlreadyActive', 'cronjob/nightly-report', 'Not starting job because prior execution is running and concurrency policy is Forbid'),
+    },
+    miss: {
+      'forbid but starting': describeCronJob({ policy: 'Forbid', events: [normal('SuccessfulCreate', 'Created job nightly-report-28391040', 'cronjob-controller')] }),
+      'missing job': describeCronJob({ policy: 'Forbid', events: [normal('MissingJob', 'Active job went missing: nightly-report-28391040', 'cronjob-controller')] }),
+    },
+  },
+  'cronjob-bad-schedule': {
+    match: {
+      schedule: describeCronJob({ schedule: '0 25 * * *', events: [warn('UnparseableSchedule', 'unparseable schedule: "0 25 * * *" : end of range (25) above maximum (23): 25', 'cronjob-controller')] }),
+      'time zone': describeCronJob({ events: [warn('UnknownTimeZone', 'invalid timeZone: "Mars/Olympus": unknown time zone Mars/Olympus', 'cronjob-controller')] }),
+      'kubectl 1.24': describeCronJob({ schedule: '61 * * * *', events: [warn('InvalidSchedule', 'invalid schedule: 61 * * * * : end of range (61) above maximum (59): 61', 'cronjob-controller')] }),
+    },
+    miss: {
+      'only a warning about TZ': describeCronJob({ schedule: 'TZ=UTC 0 2 * * *', events: [warn('UnsupportedSchedule', 'CRON_TZ or TZ used in schedule "TZ=UTC 0 2 * * *" is not officially supported, see https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/ for more details', 'cronjob-controller')] }),
+      'app text': `${crash(1)}\nerror: invalid schedule: weekly-report has no owner`,
+    },
+  },
+  'cronjob-suspended': {
+    match: {
+      describe: describeCronJob({ suspend: true }),
+      yaml: 'apiVersion: batch/v1\nkind: CronJob\nmetadata:\n  name: nightly-report\n  namespace: shop\nspec:\n  schedule: "0 2 * * *"\n  suspend: true\n  jobTemplate:\n    spec:\n      template:\n        spec:\n          restartPolicy: Never\n',
+    },
+    miss: {
+      'not suspended': describeCronJob({ suspend: false }),
+      'a suspended Job is not a CronJob': describeJob({ suspend: true }),
+    },
+  },
+  'rollout-stuck': {
+    match: {
+      describe: describeDeployment({ progressing: 'timeout' }),
+      yaml: deploymentYaml('Progressing', 'False', 'ProgressDeadlineExceeded', 'ReplicaSet "web-5d4f6c7b8" has timed out progressing.'),
+      'rollout status': '$ kubectl rollout status deployment/web -n shop\nWaiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...\nerror: deployment "web" exceeded its progress deadline',
+    },
+    miss: {
+      'rolled out': describeDeployment({ progressing: 'done' }),
+      'still working': describeDeployment({ progressing: 'working' }),
+      'app text': `${crash(1)}\nError: upload has timed out progressing chunk 4`,
+    },
+  },
+  'deployment-unavailable': {
+    match: {
+      describe: describeDeployment({ available: false, progressing: 'working' }),
+      yaml: deploymentYaml('Available', 'False', 'MinimumReplicasUnavailable', 'Deployment does not have minimum availability.'),
+      'rollout status': 'Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...',
+    },
+    miss: {
+      available: describeDeployment({ available: true, progressing: 'done' }),
+      'timed out, which says more': describeDeployment({ available: false, progressing: 'timeout' }),
+    },
+  },
+  'log-code-missing': {
+    match: {
+      python: `${crash(1)}\nTraceback (most recent call last):\n  File "/app/main.py", line 3, in <module>\n    import psycopg2\nModuleNotFoundError: No module named 'psycopg2'`,
+      node: `${crash(1)}\nError: Cannot find module 'express'\nRequire stack:\n- /app/server.js`,
+      java: `${crash(1)}\nError: Could not find or load main class com.example.shop.Api\nCaused by: java.lang.ClassNotFoundException: com.example.shop.Api`,
+      'log only': '$ kubectl logs api-6d5f9c7b8-m2xkq --previous\nError: Unable to access jarfile /app/api.jar',
+    },
+    miss: {
+      'pod is fine': `${describePod({ containers: [ready] })}\nwarn: Cannot find module 'fsevents', using fallback`,
+      'other lookup': `${crash(1)}\nError: Cannot find user 'module-owner'`,
+    },
+  },
+  'log-port-in-use': {
+    match: {
+      node: `${crash(1)}\nError: listen EADDRINUSE: address already in use :::8080`,
+      go: `${crash(1)}\n2026/12/08 10:14:08 listen tcp :8080: bind: address already in use`,
+      python: `${crash(1)}\nOSError: [Errno 98] Address already in use`,
+    },
+    miss: {
+      'pod is fine': `${describePod({ containers: [ready] })}\nwarn: metrics port: bind: address already in use, metrics disabled`,
+      'other bind error': `${crash(1)}\nlisten tcp 10.9.9.9:8080: bind: cannot assign requested address`,
+    },
+  },
+  'log-runtime-out-of-memory': {
+    match: {
+      java: `${crash(1)}\nException in thread "main" java.lang.OutOfMemoryError: Java heap space`,
+      node: `${crash(134)}\nFATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory`,
+      go: `${crash(2)}\nfatal error: runtime: out of memory`,
+    },
+    miss: {
+      'killed by the kernel': `${crash(137, 'OOMKilled')}\nException in thread "main" java.lang.OutOfMemoryError: Java heap space`,
+      'pod is fine': `${describePod({ containers: [ready] })}\njava.lang.OutOfMemoryError: Java heap space (handled, cache cleared)`,
+      'app text': `${crash(1)}\nerror: cart is out of memory cards in stock`,
+    },
+  },
+  'log-unhandled-error': {
+    match: {
+      go: `${crash(2)}\npanic: runtime error: invalid memory address or nil pointer dereference\n[signal SIGSEGV: segmentation violation code=0x1 addr=0x0 pc=0x4a1f2c]\n\ngoroutine 1 [running]:\nmain.main()`,
+      python: `${crash(1)}\nTraceback (most recent call last):\n  File "/app/main.py", line 41, in <module>\n    port = int(os.environ["PORT"])\nKeyError: 'PORT'`,
+      java: `${crash(1)}\nException in thread "main" java.lang.IllegalStateException: Failed to load ApplicationContext\nCaused by: java.io.FileNotFoundException: /etc/shop/application.yaml (No such file or directory)`,
+    },
+    miss: {
+      'a named error says more': `${crash(1)}\nTraceback (most recent call last):\n  File "/app/main.py", line 3, in <module>\nModuleNotFoundError: No module named 'psycopg2'`,
+      'pod is fine': `${describePod({ containers: [ready] })}\nTraceback (most recent call last):\n  File "/app/job.py", line 9, in run\nValueError: bad row, skipped`,
+      'app text': `${crash(1)}\nwarning: do not panic, retrying in 5s`,
+    },
   },
 };

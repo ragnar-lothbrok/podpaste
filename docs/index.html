@@ -35,11 +35,12 @@
 
 <h2>What it does</h2>
 <ul class="cards">
-  <li><strong>Reads what you have</strong><span>describe output, pod YAML or JSON, events, the pod list and container logs, alone or pasted together.</span></li>
+  <li><strong>Reads what you have</strong><span>describe output, pod YAML or JSON, events, the pod list and container logs, alone or pasted together. Also describe output and YAML of Jobs, CronJobs and Deployments.</span></li>
   <li><strong>Shows its evidence</strong><span>Every answer quotes the input lines it rests on, with line numbers.</span></li>
   <li><strong>Says how sure it is</strong><span>Each answer has a confidence level and the reason. Exit code 137 alone is not called an out-of-memory kill.</span></li>
   <li><strong>Gives the next step</strong><span>A command to confirm the answer, and a common fix where there is one. Anything that changes the cluster is marked.</span></li>
-  <li><strong>Same text, same answer</strong><span>46 fixed rules, each linked to the Kubernetes documentation. See the <a href="rules.html">rule list</a>.</span></li>
+  <li><strong>Same text, same answer</strong><span>58 fixed rules, each linked to the Kubernetes documentation. See the <a href="rules.html">rule list</a>.</span></li>
+  <li><strong>Copes with a whole namespace</strong><span>From four pods on, a summary lists the failing pods first, with one line each, and counts the healthy ones.</span></li>
   <li><strong>Masks before sharing</strong><span>Likely secrets, addresses, private hosts and registries are replaced before you copy a report. Masking can miss things.</span></li>
 </ul>
 
@@ -112,8 +113,8 @@ cd podpaste</code></pre></li>
 <h2>What it does not do</h2>
 <ul>
   <li>It only knows what you paste. Events usually expire after about an hour.</li>
-  <li>It explains failing pods. It does not check Services, Ingress, DNS or autoscaling.</li>
-  <li>Log rules look for a few common English phrases.</li>
+  <li>It explains failing pods, Jobs, CronJobs and stuck rollouts. It does not check Services, Ingress, DNS or autoscaling.</li>
+  <li>Log rules look for common English error text of Python, Node.js, Java and Go programs. Other languages and formats will not match.</li>
   <li>The test text was written by hand from the message formats in the Kubernetes source (1.18, 1.24 and 1.31), not recorded from live clusters.</li>
 </ul>
 <p>If you can reach the cluster, a tool that queries it directly can look up things that podpaste cannot.</p>

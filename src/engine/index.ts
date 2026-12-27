@@ -7,11 +7,11 @@ export * from './types.ts';
 export type { Context, Match, Rule } from './context.ts';
 export { parse } from './parse.ts';
 export { Masker, maskReport, MASK_NOTICE } from './mask.ts';
-export { renderText, CHANGES, type Paint } from './render.ts';
+export { renderText, podSummary, SUMMARY_FROM, CHANGES, type Paint, type SummaryRow } from './render.ts';
 export { rules };
 
 export const NAME = 'podpaste';
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 const LEVELS = { high: 0, medium: 1, low: 2 } as const;
 
@@ -35,7 +35,10 @@ export function analyze(input: string | Input[], ruleSet: Rule[] = rules): Repor
 
   return {
     tool: NAME, version: VERSION, detected,
-    pods: named.map((p) => ({ name: p.name, namespace: p.namespace, status: p.tableStatus?.value ?? p.phase?.value, healthyNow: podIsHealthy(p) })),
+    pods: named.map((p) => {
+      const mine = findings.filter((f) => f.pod === p.name && (!f.namespace || !p.namespace || f.namespace === p.namespace));
+      return { name: p.name, namespace: p.namespace, status: p.tableStatus?.value ?? p.phase?.value, healthyNow: podIsHealthy(p), findings: mine.length, top: mine[0]?.title };
+    }),
     findings, askFor: askFor(contexts, findings, detected.map((d) => d.kind)), notes,
   };
 }
@@ -43,7 +46,7 @@ export function analyze(input: string | Input[], ruleSet: Rule[] = rules): Repor
 function finding(rule: Rule, m: Match, ctx: Context, lines: Line[]): Finding {
   return {
     rule: rule.id, title: m.title ?? rule.title, role: m.role ?? 'cause',
-    pod: ctx.pod.name, namespace: ctx.pod.namespace, container: m.container,
+    ...(m.workload ? { namespace: m.workload.namespace, object: m.workload.object } : { pod: ctx.pod.name, namespace: ctx.pod.namespace }), container: m.container,
     explanation: m.explanation, confidence: { level: m.confidence[0], reason: m.confidence[1] },
     evidence: quote(m.evidence, lines), next: m.next ?? [], fixes: m.fixes ?? [], docs: rule.docs,
   };
