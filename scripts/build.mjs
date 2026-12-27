@@ -16,12 +16,15 @@ const samples = Object.fromEntries(order.filter((f) => readdirSync('samples').in
 await build({ entryPoints: ['src/web/app.ts'], bundle: true, minify: true, target: 'es2022', format: 'esm', outfile: '_site/app.js', banner: { js: licence }, define: { SAMPLES: JSON.stringify(samples) } });
 for (const f of ['index.html', 'style.css', 'icon.svg']) cpSync(`src/web/${f}`, `_site/${f}`);
 cpSync('dist/podpaste.mjs', '_site/podpaste.mjs');
+// The docs are plain files, published next to the tool at /docs/.
+cpSync('docs', '_site/docs', { recursive: true });
 writeFileSync('_site/.nojekyll', '');
 
 if (process.argv.includes('--serve')) {
-  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+  const port = Number(process.env.PORT ?? 4378);
   createServer((req, res) => {
     const path = normalize(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html');
     try { const body = readFileSync(join('_site', path)); res.writeHead(200, { 'content-type': types[extname(path)] ?? 'text/plain' }).end(body); } catch { res.writeHead(404).end('Not found'); }
-  }).listen(Number(process.env.PORT ?? 4378), '127.0.0.1', () => console.log('http://localhost:4378'));
+  }).listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}`));
 }

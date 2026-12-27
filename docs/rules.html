@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Rules - podpaste docs</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="index.html">podpaste <span>docs</span></a>
+  <nav aria-label="Docs">
+    <a href="index.html">Overview</a>
+    <a href="reference.html">Reference</a>
+    <a href="rules.html" aria-current="page">Rules</a>
+    <a href="../">Open the tool</a>
+    <a href="https://github.com/ragnar-lothbrok/podpaste">GitHub</a>
+  </nav>
+</header>
+<main>
+<h1>Rules</h1>
+<p class="lead">podpaste has 46 rules. Each one looks for wording that Kubernetes itself prints, quotes the lines it found, and links the documentation its meaning comes from.</p>
+<p>The rule id appears at the end of every answer and as <code>rule</code> in the JSON report. This page is generated from the rule definitions, so it always matches the code.</p>
+<h2>Exits and crashes <span class="count">15</span></h2>
+<div class="scroll"><table>
+  <thead><tr><th>Rule id</th><th>What it reports and what it looks for</th><th>Kubernetes docs</th></tr></thead>
+  <tbody>
+    <tr id="oom-killed"><td><code>oom-killed</code></td><td><strong>Container was killed for running out of memory</strong><br>Kubernetes reports the reason OOMKilled.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/assign-memory-resource/" rel="noopener noreferrer">Assign memory resources to containers and pods</a><br><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/" rel="noopener noreferrer">Resource management for pods and containers</a></td></tr>
+    <tr id="exit-137"><td><code>exit-137</code></td><td><strong>Exit code 137: the process was killed with SIGKILL</strong><br>Exit code 137 without the OOMKilled reason.</td><td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/" rel="noopener noreferrer">Pod lifecycle</a><br><a href="https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/" rel="noopener noreferrer">Determine the reason for pod failure</a></td></tr>
+    <tr id="exit-1"><td><code>exit-1</code></td><td><strong>Exit code 1: the application stopped with an error</strong><br>Exit code 1, with the last error lines from the logs when they were pasted.</td><td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/" rel="noopener noreferrer">Debug pods</a><br><a href="https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/" rel="noopener noreferrer">Determine the reason for pod failure</a></td></tr>
+    <tr id="exit-126"><td><code>exit-126</code></td><td><strong>Exit code 126: the command was found but could not be run</strong><br>Exit code 126 from a shell, usually a missing execute permission.</td><td><a href="https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/" rel="noopener noreferrer">Define a command and arguments for a container</a><br><a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/" rel="noopener noreferrer">Configure a security context</a></td></tr>
+    <tr id="exit-127"><td><code>exit-127</code></td><td><strong>Exit code 127: the command was not found</strong><br>Exit code 127 from a shell: wrong path, or a program missing from the image.</td><td><a href="https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/" rel="noopener noreferrer">Define a command and arguments for a container</a></td></tr>
+    <tr id="exit-139"><td><code>exit-139</code></td><td><strong>Exit code 139: the process crashed with a segmentation fault</strong><br>Exit code 139 (SIGSEGV).</td><td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/" rel="noopener noreferrer">Determine the reason for pod failure</a><br><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/" rel="noopener noreferrer">Debug running pods</a></td></tr>
+    <tr id="exit-143"><td><code>exit-143</code></td><td><strong>Exit code 143: the process was asked to stop</strong><br>Exit code 143 (SIGTERM), a normal result of a shutdown request.</td><td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/" rel="noopener noreferrer">Pod lifecycle</a></td></tr>
+    <tr id="exit-other"><td><code>exit-other</code></td><td><strong>The container exited with an error code of its own</strong><br>Any other non-zero exit code.</td><td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/" rel="noopener noreferrer">Determine the reason for pod failure</a></td></tr>
+    <tr id="command-finished"><td><code>command-finished</code></td><td><strong>The container finished normally, so Kubernetes restarted it</strong><br>Exit code 0 with restarts: the command ends instead of staying in the foreground.</td><td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/" rel="noopener noreferrer">Pod lifecycle</a><br><a href="https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/" rel="noopener noreferrer">Define a command and arguments for a container</a></td></tr>
+    <tr id="start-command-missing"><td><code>start-command-missing</code></td><td><strong>The start command does not exist in the image</strong><br>The runtime reports that the executable was not found.</td><td><a href="https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/" rel="noopener noreferrer">Define a command and arguments for a container</a><br><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/" rel="noopener noreferrer">Debug pods</a></td></tr>
+    <tr id="start-permission-denied"><td><code>start-permission-denied</code></td><td><strong>The start command is not allowed to run</strong><br>The runtime reports &quot;permission denied&quot; for the start command.</td><td><a href="https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/" rel="noopener noreferrer">Define a command and arguments for a container</a><br><a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/" rel="noopener noreferrer">Configure a security context</a></td></tr>
+    <tr id="exec-format-error"><td><code>exec-format-error</code></td><td><strong>The program cannot run on this node: wrong format or CPU type</strong><br>&quot;exec format error&quot; in the logs or in a runtime message.</td><td><a href="https://kubernetes.io/docs/concepts/containers/images/" rel="noopener noreferrer">Images</a></td></tr>
+    <tr id="dependency-unreachable"><td><code>dependency-unreachable</code></td><td><strong>The application could not reach something it depends on</strong><br>Connection or name lookup errors in the logs of a failing container.</td><td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/" rel="noopener noreferrer">Debug pods</a><br><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/" rel="noopener noreferrer">Debug init containers</a></td></tr>
+    <tr id="crash-loop-no-detail"><td><code>crash-loop-no-detail</code></td><td><strong>The container keeps stopping, but the text does not say why</strong><br>CrashLoopBackOff with no exit code or reason in the pasted text.</td><td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/" rel="noopener noreferrer">Debug pods</a><br><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/" rel="noopener noreferrer">Pod lifecycle</a></td></tr>
+    <tr id="startup-failed"><td><code>startup-failed</code></td><td><strong>The startup probe is failing, so the container never gets going</strong><br>Failed startup checks on a container that has not started.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/" rel="noopener noreferrer">Configure liveness, readiness and startup probes</a></td></tr>
+  </tbody>
+</table></div>
+<h2>Image pulls <span class="count">10</span></h2>
+<div class="scroll"><table>
+  <thead><tr><th>Rule id</th><th>What it reports and what it looks for</th><th>Kubernetes docs</th></tr></thead>
+  <tbody>
+    <tr id="image-not-found"><td><code>image-not-found</code></td><td><strong>The image name or tag does not exist</strong><br>The registry answered that the image or tag was not found.</td><td><a href="https://kubernetes.io/docs/concepts/containers/images/" rel="noopener noreferrer">Images</a></td></tr>
+    <tr id="image-no-credentials"><td><code>image-no-credentials</code></td><td><strong>The registry refused the login</strong><br>The registry asked for credentials or rejected them.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/" rel="noopener noreferrer">Pull an image from a private registry</a><br><a href="https://kubernetes.io/docs/concepts/containers/images/" rel="noopener noreferrer">Images</a></td></tr>
+    <tr id="image-denied"><td><code>image-denied</code></td><td><strong>Image not found, or private without a login</strong><br>The registry gives one answer for both a wrong name and a private image.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/" rel="noopener noreferrer">Pull an image from a private registry</a><br><a href="https://kubernetes.io/docs/concepts/containers/images/" rel="noopener noreferrer">Images</a></td></tr>
+    <tr id="image-rate-limit"><td><code>image-rate-limit</code></td><td><strong>The registry is limiting how often you can pull</strong><br>Rate limit answers such as toomanyrequests or HTTP 429.</td><td><a href="https://docs.docker.com/docker-hub/usage/" rel="noopener noreferrer">Docker Hub usage and limits</a><br><a href="https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/" rel="noopener noreferrer">Pull an image from a private registry</a></td></tr>
+    <tr id="image-wrong-platform"><td><code>image-wrong-platform</code></td><td><strong>The image has no build for this node's CPU type</strong><br>The image exists but not for the CPU type of the node.</td><td><a href="https://kubernetes.io/docs/concepts/containers/images/" rel="noopener noreferrer">Images</a></td></tr>
+    <tr id="image-registry-unreachable"><td><code>image-registry-unreachable</code></td><td><strong>The node could not reach the registry</strong><br>DNS, timeout, refused connection or certificate errors during a pull.</td><td><a href="https://kubernetes.io/docs/concepts/containers/images/" rel="noopener noreferrer">Images</a></td></tr>
+    <tr id="image-name-invalid"><td><code>image-name-invalid</code></td><td><strong>The image name is not valid</strong><br>InvalidImageName: the name cannot be parsed.</td><td><a href="https://kubernetes.io/docs/concepts/containers/images/" rel="noopener noreferrer">Images</a></td></tr>
+    <tr id="image-never-pull"><td><code>image-never-pull</code></td><td><strong>The image is not on the node and pulling is turned off</strong><br>ErrImageNeverPull: imagePullPolicy is Never.</td><td><a href="https://kubernetes.io/docs/concepts/containers/images/" rel="noopener noreferrer">Images</a></td></tr>
+    <tr id="image-pull-secret-missing"><td><code>image-pull-secret-missing</code></td><td><strong>A pull secret named by the pod could not be read</strong><br>FailedToRetrieveImagePullSecret events.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/" rel="noopener noreferrer">Pull an image from a private registry</a></td></tr>
+    <tr id="image-pull-no-detail"><td><code>image-pull-no-detail</code></td><td><strong>The image could not be pulled, but the text does not say why</strong><br>ErrImagePull or ImagePullBackOff without the registry's answer.</td><td><a href="https://kubernetes.io/docs/concepts/containers/images/" rel="noopener noreferrer">Images</a></td></tr>
+  </tbody>
+</table></div>
+<h2>ConfigMaps and Secrets <span class="count">3</span></h2>
+<div class="scroll"><table>
+  <thead><tr><th>Rule id</th><th>What it reports and what it looks for</th><th>Kubernetes docs</th></tr></thead>
+  <tbody>
+    <tr id="configmap-missing"><td><code>configmap-missing</code></td><td><strong>A ConfigMap the pod needs does not exist</strong><br>A ConfigMap used by an environment variable or volume was not found.</td><td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/" rel="noopener noreferrer">ConfigMaps</a><br><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/" rel="noopener noreferrer">Configure a pod to use a ConfigMap</a></td></tr>
+    <tr id="secret-missing"><td><code>secret-missing</code></td><td><strong>A Secret the pod needs does not exist</strong><br>A Secret used by an environment variable or volume was not found.</td><td><a href="https://kubernetes.io/docs/concepts/configuration/secret/" rel="noopener noreferrer">Secrets</a></td></tr>
+    <tr id="config-key-missing"><td><code>config-key-missing</code></td><td><strong>The ConfigMap or Secret exists, but a key is missing</strong><br>A named key was not found in an existing ConfigMap or Secret.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/" rel="noopener noreferrer">Configure a pod to use a ConfigMap</a><br><a href="https://kubernetes.io/docs/concepts/configuration/secret/" rel="noopener noreferrer">Secrets</a></td></tr>
+  </tbody>
+</table></div>
+<h2>Probes <span class="count">2</span></h2>
+<div class="scroll"><table>
+  <thead><tr><th>Rule id</th><th>What it reports and what it looks for</th><th>Kubernetes docs</th></tr></thead>
+  <tbody>
+    <tr id="liveness-failed"><td><code>liveness-failed</code></td><td><strong>The liveness probe is failing, so Kubernetes restarts the container</strong><br>Failed liveness checks, with or without a restart.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/" rel="noopener noreferrer">Configure liveness, readiness and startup probes</a></td></tr>
+    <tr id="readiness-failed"><td><code>readiness-failed</code></td><td><strong>The readiness probe is failing, so the pod gets no traffic</strong><br>Failed readiness checks on a container that is not ready.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/" rel="noopener noreferrer">Configure liveness, readiness and startup probes</a></td></tr>
+  </tbody>
+</table></div>
+<h2>Scheduling <span class="count">6</span></h2>
+<div class="scroll"><table>
+  <thead><tr><th>Rule id</th><th>What it reports and what it looks for</th><th>Kubernetes docs</th></tr></thead>
+  <tbody>
+    <tr id="unschedulable-resources"><td><code>unschedulable-resources</code></td><td><strong>No node has enough free room for this pod</strong><br>Insufficient CPU, memory or another resource, or too many pods on a node.</td><td><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/" rel="noopener noreferrer">Resource management for pods and containers</a><br><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/" rel="noopener noreferrer">Debug pods</a></td></tr>
+    <tr id="unschedulable-taint"><td><code>unschedulable-taint</code></td><td><strong>Nodes have taints this pod does not tolerate</strong><br>Untolerated taints, in the old and new wording.</td><td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/" rel="noopener noreferrer">Taints and tolerations</a></td></tr>
+    <tr id="unschedulable-node-affinity"><td><code>unschedulable-node-affinity</code></td><td><strong>No node matches the node selector or node affinity</strong><br>nodeSelector or node affinity matches no usable node.</td><td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/" rel="noopener noreferrer">Assigning pods to nodes</a></td></tr>
+    <tr id="unschedulable-pod-affinity"><td><code>unschedulable-pod-affinity</code></td><td><strong>Rules about other pods leave no node to use</strong><br>Pod affinity, anti-affinity or topology spread rules.</td><td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/" rel="noopener noreferrer">Assigning pods to nodes</a><br><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/" rel="noopener noreferrer">Pod topology spread constraints</a></td></tr>
+    <tr id="unschedulable-volume"><td><code>unschedulable-volume</code></td><td><strong>The pod is waiting for a volume that is not ready</strong><br>Unbound or missing volume claims, or a volume tied to another zone or node.</td><td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/" rel="noopener noreferrer">Persistent volumes</a></td></tr>
+    <tr id="unschedulable-host-port"><td><code>unschedulable-host-port</code></td><td><strong>The host port is already taken on the nodes</strong><br>A hostPort clashes with another pod.</td><td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/" rel="noopener noreferrer">Assigning pods to nodes</a><br><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/" rel="noopener noreferrer">Debug pods</a></td></tr>
+  </tbody>
+</table></div>
+<h2>Init containers, volumes, eviction, security and the rest <span class="count">10</span></h2>
+<div class="scroll"><table>
+  <thead><tr><th>Rule id</th><th>What it reports and what it looks for</th><th>Kubernetes docs</th></tr></thead>
+  <tbody>
+    <tr id="init-failed"><td><code>init-failed</code></td><td><strong>An init container is failing, so the main containers cannot start</strong><br>An init container ended with an error or keeps restarting.</td><td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/" rel="noopener noreferrer">Debug init containers</a></td></tr>
+    <tr id="init-still-running"><td><code>init-still-running</code></td><td><strong>The pod is waiting for an init container to finish</strong><br>An init container is still running. It may be waiting for something.</td><td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/" rel="noopener noreferrer">Debug init containers</a></td></tr>
+    <tr id="volume-mount-failed"><td><code>volume-mount-failed</code></td><td><strong>A volume could not be attached or mounted</strong><br>FailedMount and FailedAttachVolume events that are not about a missing ConfigMap or Secret.</td><td><a href="https://kubernetes.io/docs/concepts/storage/volumes/" rel="noopener noreferrer">Volumes</a><br><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/" rel="noopener noreferrer">Persistent volumes</a></td></tr>
+    <tr id="volume-multi-attach"><td><code>volume-multi-attach</code></td><td><strong>The volume is still attached to another node</strong><br>Multi-Attach errors for a volume that allows one node at a time.</td><td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/" rel="noopener noreferrer">Persistent volumes</a></td></tr>
+    <tr id="evicted"><td><code>evicted</code></td><td><strong>The pod was evicted because its node ran short of something</strong><br>Evicted pods, with the resource that ran low.</td><td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/" rel="noopener noreferrer">Node-pressure eviction</a></td></tr>
+    <tr id="run-as-non-root"><td><code>run-as-non-root</code></td><td><strong>The pod must not run as root, but the image does</strong><br>runAsNonRoot is set and the image runs as root or as a named user.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/" rel="noopener noreferrer">Configure a security context</a></td></tr>
+    <tr id="pod-security-blocked"><td><code>pod-security-blocked</code></td><td><strong>A security policy refused to create the pod</strong><br>Pod Security admission rejected the pod.</td><td><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/" rel="noopener noreferrer">Pod security standards</a><br><a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/" rel="noopener noreferrer">Configure a security context</a></td></tr>
+    <tr id="permission-denied-in-log"><td><code>permission-denied-in-log</code></td><td><strong>The application was refused access to a file or an operation</strong><br>Permission or read-only file system errors in the logs of a failing container.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/" rel="noopener noreferrer">Configure a security context</a></td></tr>
+    <tr id="quota-exceeded"><td><code>quota-exceeded</code></td><td><strong>The namespace quota does not allow another pod</strong><br>A resource quota refused the pod.</td><td><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/" rel="noopener noreferrer">Resource quotas</a></td></tr>
+    <tr id="pod-network-failed"><td><code>pod-network-failed</code></td><td><strong>The node could not set up the pod's network or sandbox</strong><br>FailedCreatePodSandBox events.</td><td><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/network-plugins/" rel="noopener noreferrer">Network plugins</a></td></tr>
+  </tbody>
+</table></div>
+</main>
+<footer><p>MIT licence. The rules can be wrong or incomplete, so confirm before you change anything in a cluster.</p></footer>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Overview - podpaste docs</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="index.html">podpaste <span>docs</span></a>
+  <nav aria-label="Docs">
+    <a href="index.html" aria-current="page">Overview</a>
+    <a href="reference.html">Reference</a>
+    <a href="rules.html">Rules</a>
+    <a href="../">Open the tool</a>
+    <a href="https://github.com/ragnar-lothbrok/podpaste">GitHub</a>
+  </nav>
+</header>
+<main>
+<h1>Why is this pod failing?</h1>
+<p class="lead">podpaste reads <code>kubectl</code> output that you paste or pipe in, and explains why a Kubernetes pod is failing. It shows the exact lines behind each answer and never contacts a cluster.</p>
+<p><a href="../">Open the tool in your browser</a>, or read on.</p>
+
+<h2>Who it is for</h2>
+<ul>
+  <li>Developers who got a wall of <code>kubectl describe</code> output and want to know which part matters.</li>
+  <li>People helping a colleague from a ticket, a chat message or a CI log, with no access to the cluster.</li>
+  <li>Teams that may not send cluster details to an outside service. Nothing leaves the browser tab or the terminal.</li>
+</ul>
+
+<h2>What it does</h2>
+<ul class="cards">
+  <li><strong>Reads what you have</strong><span>describe output, pod YAML or JSON, events, the pod list and container logs, alone or pasted together.</span></li>
+  <li><strong>Shows its evidence</strong><span>Every answer quotes the input lines it rests on, with line numbers.</span></li>
+  <li><strong>Says how sure it is</strong><span>Each answer has a confidence level and the reason. Exit code 137 alone is not called an out-of-memory kill.</span></li>
+  <li><strong>Gives the next step</strong><span>A command to confirm the answer, and a common fix where there is one. Anything that changes the cluster is marked.</span></li>
+  <li><strong>Same text, same answer</strong><span>46 fixed rules, each linked to the Kubernetes documentation. See the <a href="rules.html">rule list</a>.</span></li>
+  <li><strong>Masks before sharing</strong><span>Likely secrets, addresses, private hosts and registries are replaced before you copy a report. Masking can miss things.</span></li>
+</ul>
+
+<h2>An example</h2>
+<p>Given the output of <code>kubectl describe pod</code> for a pod in <code>CrashLoopBackOff</code>, an answer looks like this (shortened):</p>
+<pre><code>1. The liveness probe is failing, so Kubernetes restarts the container
+   pod api-6d5f9c7b8-m2xkq, container app
+   Likely cause. Confidence: high. An event says the container was stopped for a failed liveness probe.
+
+   Kubernetes stopped the container because its liveness probe failed too many times in a row.
+   The answer was HTTP 404, so the server is up but the probe path is wrong.
+
+   Evidence:
+   line 25 |       Exit Code:    137
+   line 52 |   Warning  Unhealthy  8s (x3 over 28s)   kubelet, node-a    Liveness probe failed: HTTP probe failed with statuscode: 404
+   line 53 |   Normal   Killing    8s                 kubelet, node-a    Container app failed liveness probe, will be restarted
+
+   To confirm:
+   $ kubectl logs api-6d5f9c7b8-m2xkq -n shop -c app
+     Shows whether the server started and on which port.</code></pre>
+
+<h2>How the parts fit</h2>
+<ol class="flow">
+  <li><strong>Your text</strong>Pasted into the page, piped into the command, or given as files.</li>
+  <li><strong>Parser</strong>Works out what each part is and builds one picture per pod.</li>
+  <li><strong>Rules</strong>Each rule checks that picture and returns matches with line numbers.</li>
+  <li><strong>Report</strong>Causes first, then clues, with commands and fixes.</li>
+  <li><strong>Output</strong>The web page, terminal text or JSON. Masked if you ask.</li>
+</ol>
+<p>Steps 2 to 4 are one TypeScript module, the engine, with no page or terminal code in it. The web page and the command line tool are thin layers over it, so they always agree. The <a href="reference.html">reference</a> covers the command, the report format and the engine.</p>
+
+<h2>Three ways to use it</h2>
+<h3>In the browser</h3>
+<p><a href="../">The page</a> answers as you paste. It has samples to try, and it loads nothing from other sites.</p>
+<h3>On the command line</h3>
+<p>One file, which needs Node.js 20 or newer:</p>
+<pre><code>curl -fsSLO https://ragnar-lothbrok.github.io/podpaste/podpaste.mjs
+kubectl describe pod my-pod | node podpaste.mjs</code></pre>
+<h3>In your own code</h3>
+<p>Call <code>analyze(text)</code> from the engine and use the report object. See the <a href="reference.html#engine">engine section</a>.</p>
+
+<h2>What it does not do</h2>
+<ul>
+  <li>It only knows what you paste. Events usually expire after about an hour.</li>
+  <li>It explains failing pods. It does not check Services, Ingress, DNS or autoscaling.</li>
+  <li>Log rules look for a few common English phrases.</li>
+  <li>The test text was written by hand from the message formats in the Kubernetes source (1.18, 1.24 and 1.31), not recorded from live clusters.</li>
+</ul>
+<p>If you can reach the cluster, a tool that queries it directly can look up things that podpaste cannot.</p>
+</main>
+<footer><p>MIT licence. The rules can be wrong or incomplete, so confirm before you change anything in a cluster.</p></footer>
+</body>
+</html>

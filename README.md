@@ -1,21 +1,61 @@
 # podpaste
 
-Paste `kubectl` output and see why a Kubernetes pod is failing, with the lines that show it.
+podpaste explains why a Kubernetes pod is failing, from `kubectl` output that you paste or pipe in. It shows the exact lines behind each answer, and it never contacts a cluster.
 
-**[Open the page](https://ragnar-lothbrok.github.io/podpaste/)** and load a sample, or paste your own text. It stays in your browser.
+It is for developers and operators who have the text but not the access, or not the time: output from a colleague, a ticket, a CI log, or a cluster you cannot reach from your laptop. It uses fixed rules, so the same text always gives the same answer, and nothing you paste leaves your machine.
 
-podpaste never contacts a cluster. It helps when you only have text: output from a colleague, a ticket, a CI log, or a cluster you cannot reach from your laptop. It uses fixed rules, not an AI model, so the same text always gives the same answer.
+- **Try it:** [open the page](https://ragnar-lothbrok.github.io/podpaste/) and load a sample, or paste your own text.
+- **Docs:** [overview](https://ragnar-lothbrok.github.io/podpaste/docs/), [reference](https://ragnar-lothbrok.github.io/podpaste/docs/reference.html) for the command, the JSON report and the engine, and the [rule list](https://ragnar-lothbrok.github.io/podpaste/docs/rules.html). The same pages are in [`docs/`](docs).
+
+## Features
+
+- Reads `kubectl describe pod`, pod YAML or JSON, events, the pod list and container logs. It works out which is which, also when several are pasted together.
+- 46 rules for the common failures: out-of-memory kills, exit codes, image pulls, missing ConfigMaps and Secrets, probes, init containers, scheduling, volumes, eviction and security settings.
+- Every answer quotes the lines it is based on, gives a confidence level with the reason, and names the next command to run.
+- Suggests a common fix where there is one. Anything that changes the cluster is marked, and nothing suggests deleting something.
+- Says so when no rule matches, and lists what else to paste.
+- Masks likely secrets, addresses, private hosts and registry names before you share a report.
+- Three ways to use it: a web page that keeps everything in the browser, a one-file command line tool, and a TypeScript module.
+
+## Requirements
+
+- **The page:** a current browser. Nothing to install.
+- **The command line tool:** Node.js 20 or newer. You do not need `kubectl` or cluster access on the machine that runs it.
+- **Working on the code:** Node.js 24 and npm.
 
 ## Quick start
 
-On the command line you need Node.js 20 or newer:
+Download the tool, which is one file:
 
 ```bash
 curl -fsSLO https://ragnar-lothbrok.github.io/podpaste/podpaste.mjs
+```
+
+Try it on a sample, with no cluster:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/ragnar-lothbrok/podpaste/main/samples/oom-killed.txt
+node podpaste.mjs oom-killed.txt
+```
+
+Then use it on a real pod:
+
+```bash
 kubectl describe pod my-pod | node podpaste.mjs
 ```
 
-That is all you need. If you would rather type `podpaste`, add an alias from the folder that holds the file. Put the same line, with the full path, in your shell profile to keep it:
+You can give it several things together, as files or in one pipe. More text gives better answers:
+
+```bash
+(kubectl describe pod my-pod; kubectl logs my-pod --previous) | node podpaste.mjs
+node podpaste.mjs describe.txt logs.txt pod.yaml
+```
+
+It is not on npm.
+
+### A shorter command
+
+If you would rather type `podpaste`, add an alias from the folder that holds the file. Put the same line, with the full path, in your shell profile to keep it:
 
 ```bash
 alias podpaste="node '$PWD/podpaste.mjs'"
@@ -31,12 +71,7 @@ sudo ln -s "$PWD/podpaste.mjs" /usr/local/bin/podpaste
 
 Keep the `.mjs` ending on the file itself. Early releases of Node.js 20 cannot run it without that.
 
-You can give it several things together, as files or in one pipe. More text gives better answers:
-
-```bash
-(kubectl describe pod my-pod; kubectl logs my-pod --previous) | node podpaste.mjs
-node podpaste.mjs describe.txt logs.txt pod.yaml
-```
+## Options and exit codes
 
 | Option | What it does |
 |---|---|
@@ -57,9 +92,16 @@ So a script cannot use the exit code to tell whether the pod has a problem. Look
 kubectl describe pod my-pod | node podpaste.mjs --json | jq -e '.findings | length == 0'
 ```
 
-No findings does not prove that the pod is healthy, only that no rule matched.
+No findings does not prove that the pod is healthy, only that no rule matched. The fields of the JSON report are described in the [reference](https://ragnar-lothbrok.github.io/podpaste/docs/reference.html#report), and there is a [JSON Schema](docs/report.schema.json).
 
-It is not on npm.
+## Configuration
+
+There is no configuration file and nothing to set up. Two environment variables are read:
+
+| Variable | Effect |
+|---|---|
+| `NO_COLOR` | When set, terminal output has no colour. Colour is only used on a terminal anyway. |
+| `PORT` | The port of the local page server started by `npm run dev`. The default is 4378. |
 
 ## What an answer looks like
 
@@ -83,9 +125,7 @@ It is not on npm.
 - **A confidence level and the reason for it.** For example, exit code 137 only proves that something sent SIGKILL. podpaste calls it an out-of-memory kill only when Kubernetes says `OOMKilled`.
 - **"Likely cause" or "clue".** A clue, such as a bare exit code, narrows things down but does not explain the failure.
 - **The next command** to confirm it.
-- **Possible fixes** where there is a common one. Anything that changes the cluster is marked, and nothing suggests deleting something.
-
-If no rule matches, it says so and lists what else to paste.
+- **Possible fixes** where there is a common one.
 
 ## What it reads
 
@@ -95,7 +135,7 @@ If no rule matches, it says so and lists what else to paste.
 - `kubectl get pods`, for the status column
 - container logs
 
-It works out which is which, also when they are pasted together with shell prompts in between. The wording of some messages changed over time, and the tests cover both forms. Examples are `had taint` and `had untolerated taint`, `didn't match node selector` and `didn't match Pod's node affinity/selector`, and the events table of kubectl 1.13.
+The wording of some messages changed over time, and the tests cover both forms. Examples are `had taint` and `had untolerated taint`, `didn't match node selector` and `didn't match Pod's node affinity/selector`, and the events table of kubectl 1.13.
 
 ## Rules
 
@@ -158,55 +198,31 @@ There are 46 rules.
 
 Masking works by pattern and **can miss things**. It keeps pod, container, namespace and image path names, because the report is hard to follow without them. Read the text before you post it. Without `--share`, the command line output quotes your input as it is.
 
+## What is real and what is a stand-in
+
+- podpaste has no server, no account and no connection to any outside service. Nothing in it is a stand-in for a real integration.
+- The files in [`samples/`](samples) and all text in the tests are invented. The pod, image, host and registry names in them do not belong to anyone.
+- The test text was written by hand to match the message formats in the Kubernetes source (versions 1.18, 1.24 and 1.31). It was not recorded from live clusters, and podpaste has not yet been checked against one.
+
 ## Limits
 
 - It only knows what you paste. Events usually expire after about an hour, so an old failure may have left no trace.
 - It explains failures of a pod. It does not check Services, Ingress, DNS, autoscaling or whether the application gives right answers.
-- Log rules look for a few common phrases. A log in another language or an unusual format will not match.
+- Log rules look for a few common English phrases. A log in another language or an unusual format will not match.
 - Messages from storage, network and registry software differ between vendors. The rules cover common wording.
 - Windows containers are not covered.
-- The test text was written by hand to match the formats in the Kubernetes source (versions 1.18, 1.24 and 1.31). It was not recorded from live clusters.
+- Masking does not cover IPv6 addresses.
 - The rules can be wrong. Run the suggested check before you change anything.
 
 If podpaste gets something wrong, please open an issue with a masked sample.
 
 ## Similar tools
 
-- [k8sgpt](https://github.com/k8sgpt-ai/k8sgpt) scans a live cluster with its own analyzers and can use AI models to explain the results.
+- [k8sgpt](https://github.com/k8sgpt-ai/k8sgpt) scans a live cluster with its own analyzers and explains what it finds in plain English.
 - [Popeye](https://github.com/derailed/popeye) scans a live cluster for problems in its resources and settings.
 - [podwhy](https://github.com/armandomurillodev-debug/podwhy) is a read-only Python tool that uses your kubeconfig to check failing pods in a live cluster. It gathers events, logs and related objects itself, so choose it if you want to check a cluster directly.
 
 If you have access to the cluster, those can look things up that podpaste cannot. podpaste is for when you have only the text.
-
-## Add a rule
-
-1. Add an object to a file in [`src/engine/rules`](src/engine/rules). A rule has an id, a title, links to the docs, and a `check` function that gets the parsed pod and returns matches. Return the line spans that prove the match, a confidence level with its reason, and the next command to run.
-2. Add an entry with the same id to [`test/cases.ts`](test/cases.ts). It needs at least one text that must match and one close text that must not. The tests fail if either is missing.
-3. Run `node scripts/rule-table.ts` to update the table above.
-
-A short example:
-
-```ts
-{
-  id: 'my-rule',
-  title: 'Plain sentence that says what is wrong',
-  about: 'What the rule looks for.',
-  docs: [docs.lifecycle],
-  check: (ctx) => {
-    const m = ctx.last((x) => /exact words from Kubernetes/.test(x.text));
-    if (!m || ctx.hasStarted(m.container)) return [];
-    return [{
-      container: m.container,
-      explanation: 'What it means and what usually causes it.',
-      confidence: ['high', 'Why this is certain.'],
-      evidence: [m.span],
-      next: [ctx.describe('What to look for.')],
-    }];
-  },
-}
-```
-
-The rules use `ctx.hasStarted` and similar checks so that an old event, such as a failed pull that later worked, is not reported as the current problem.
 
 ## Develop
 
@@ -220,12 +236,39 @@ npm test
 npm run dev
 ```
 
-`npm run check` checks the types. CI runs the first four of these. `npm run dev` serves the page at http://localhost:4378. The engine in [`src/engine`](src/engine) has no page or terminal code and one dependency, the `yaml` parser:
+| Command | What it does |
+|---|---|
+| `npm run check` | Checks the types |
+| `npm run build` | Builds the command line file into `dist/` and the site into `_site/` |
+| `npm test` | Runs every test. Run the build first, because some tests use the built files |
+| `npm run dev` | Builds, then serves the page at http://localhost:4378 and the docs at http://localhost:4378/docs/ |
+| `npm run docs` | Rewrites the docs pages and the rule table above from the code |
+
+CI runs the first four on every pull request and every push to `main`.
+
+### Project layout
+
+| Path | What is in it |
+|---|---|
+| `src/engine/` | The engine: parser, rules, masking and text output. No page or terminal code. One dependency, the `yaml` parser |
+| `src/engine/rules/` | The rules, grouped by kind of failure |
+| `src/cli.ts` | The command line tool |
+| `src/web/` | The web page |
+| `test/` | Tests. `cases.ts` has a match and a near miss for every rule |
+| `samples/` | Invented sample input, used by the page and the tests |
+| `docs/` | The docs site, plain HTML. Generated by `npm run docs` |
+| `scripts/` | Build, docs and sample generators |
+
+The engine can be used on its own:
 
 ```ts
 import { analyze } from './src/engine/index.ts';
 const report = analyze(text);
 ```
+
+## Contributing
+
+Changes are welcome, and a new rule is the most useful kind. [CONTRIBUTING.md](CONTRIBUTING.md) explains the setup, the tests and how to add a rule.
 
 ## Licence
 

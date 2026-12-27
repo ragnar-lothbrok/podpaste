@@ -29,6 +29,7 @@
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
+    "docs": "node scripts/docs.ts",
     "dev": "node scripts/build.mjs --serve"
   },
   "devDependencies": {
