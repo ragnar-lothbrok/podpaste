@@ -32,7 +32,7 @@ const page = (title: string, current: string, body: string) => `<!doctype html>
 <header>
   <a class="brand" href="index.html">podpaste <span>docs</span></a>
   <nav aria-label="Docs">
-${[['index.html', 'Overview'], ['reference.html', 'Reference'], ['rules.html', 'Rules'], ['../', 'Open the tool'], ['https://github.com/ragnar-lothbrok/podpaste', 'GitHub']]
+${[['index.html', 'Overview'], ['index.html#run-locally', 'Run it locally'], ['reference.html', 'Reference'], ['rules.html', 'Rules'], ['../', 'Open the tool'], ['https://github.com/ragnar-lothbrok/podpaste', 'GitHub']]
     .map(([href, label]) => `    <a href="${href}"${href === current ? ' aria-current="page"' : ''}>${label}</a>`).join('\n')}
   </nav>
 </header>

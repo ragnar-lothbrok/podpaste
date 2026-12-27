@@ -100,3 +100,25 @@ test('docs and guides follow the writing rules', () => {
     assert.doesNotMatch(text, /\/Users\/|\/home\/[a-z]/, `${file}: local path`);
   }
 });
+
+test('"Run it locally" has the same commands in the README and on the docs page', () => {
+  const readme = /\n## Run it locally\n([\s\S]*?)\n## /.exec(read('README.md'));
+  const html = /<h2 id="run-locally">Run it locally<\/h2>([\s\S]*?)<h2/.exec(read('docs/index.html'));
+  assert.ok(readme && html, 'both have the section');
+  const decode = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const lines = (blocks: string[]) => blocks.flatMap((b) => b.split('\n').map((l) => l.trim()).filter(Boolean));
+  const fromReadme = lines([...readme[1].matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]));
+  const fromDocs = lines([...html[1].matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].map((m) => decode(m[1])));
+  assert.ok(fromReadme.length >= 6);
+  assert.deepEqual(fromDocs, fromReadme);
+  // The address and the first answer that the steps promise are the real ones.
+  const port = /process\.env\.PORT \?\? (\d+)/.exec(read('scripts/build.mjs'))![1];
+  const first = `1. ${analyze(read('samples/oom-killed.txt')).findings[0].title}`;
+  for (const text of [readme[1], decode(html[1])]) {
+    assert.ok(text.includes(`http://localhost:${port}`), 'address');
+    assert.ok(text.includes(first), 'first answer');
+  }
+  for (const [, script] of fromReadme.join('\n').matchAll(/npm run (\w+)/g)) assert.ok(JSON.parse(read('package.json')).scripts[script], script);
+  assert.match(read('README.md').slice(0, 1200), /\(#run-it-locally\)/);
+  assert.match(read('docs/index.html'), /href="index\.html#run-locally"/);
+});

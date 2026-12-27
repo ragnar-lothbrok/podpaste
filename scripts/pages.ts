@@ -2,7 +2,7 @@
 
 export const index = (ruleCount: number) => `<h1>Why is this pod failing?</h1>
 <p class="lead">podpaste reads <code>kubectl</code> output that you paste or pipe in, and explains why a Kubernetes pod is failing. It shows the exact lines behind each answer and never contacts a cluster.</p>
-<p><a href="../">Open the tool in your browser</a>, or read on.</p>
+<p><a href="../">Open the tool in your browser</a>, <a href="#run-locally">run it locally</a>, or read on.</p>
 
 <h2>Who it is for</h2>
 <ul>
@@ -58,6 +58,34 @@ export const index = (ruleCount: number) => `<h1>Why is this pod failing?</h1>
 kubectl describe pod my-pod | node podpaste.mjs</code></pre>
 <h3>In your own code</h3>
 <p>Call <code>analyze(text)</code> from the engine and use the report object. See the <a href="reference.html#engine">engine section</a>.</p>
+
+<h2 id="run-locally">Run it locally</h2>
+<p>These steps take you from a fresh clone to the page and the command running on your own machine. You need <strong>git</strong> and <strong>Node.js 24</strong>, which comes with npm. You do not need <code>kubectl</code>, a cluster, a database or an account, and there is nothing to configure or sign in to.</p>
+<ol class="steps">
+  <li><strong>Get the code.</strong>
+<pre><code>git clone https://github.com/ragnar-lothbrok/podpaste.git
+cd podpaste</code></pre></li>
+  <li><strong>Install what the build needs.</strong>
+<pre><code>npm ci</code></pre>
+  You should see a line that starts with <code>added</code> and no errors.</li>
+  <li><strong>Build it.</strong>
+<pre><code>npm run build</code></pre>
+  It finishes without errors and creates <code>dist/podpaste.mjs</code>, the command line tool, and the folder <code>_site</code>, the web page with these docs.</li>
+  <li><strong>Run the command on a sample.</strong>
+<pre><code>node dist/podpaste.mjs samples/oom-killed.txt</code></pre>
+  The first answer should be <code>1. Container was killed for running out of memory</code>.</li>
+  <li><strong>Start the page.</strong>
+<pre><code>npm run dev</code></pre>
+  It prints <code>http://localhost:4378</code> and keeps running. Open that address, pick a file under "Load a sample", and the answers appear. These docs are at <code>http://localhost:4378/docs/</code>. If the port is taken, choose another one:
+<pre><code>PORT=4380 npm run dev</code></pre></li>
+</ol>
+<h3>Run the tests</h3>
+<p>In another terminal, or after you stop the page:</p>
+<pre><code>npm test</code></pre>
+<p>The summary at the end should say <code>fail 0</code>. Run the build first, because some tests use the built files. To check the types as well, as CI does:</p>
+<pre><code>npm run check</code></pre>
+<h3>Stop it</h3>
+<p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd> in the terminal where <code>npm run dev</code> is running. Nothing else keeps running, and podpaste stores no data, so there is nothing to clean up.</p>
 
 <h2>What it does not do</h2>
 <ul>

@@ -5,6 +5,7 @@ podpaste explains why a Kubernetes pod is failing, from `kubectl` output that yo
 It is for developers and operators who have the text but not the access, or not the time: output from a colleague, a ticket, a CI log, or a cluster you cannot reach from your laptop. It uses fixed rules, so the same text always gives the same answer, and nothing you paste leaves your machine.
 
 - **Try it:** [open the page](https://ragnar-lothbrok.github.io/podpaste/) and load a sample, or paste your own text.
+- **Use it now:** [Quick start](#quick-start) needs one downloaded file. [Run it locally](#run-it-locally) builds the page and the command from a clone.
 - **Docs:** [overview](https://ragnar-lothbrok.github.io/podpaste/docs/), [reference](https://ragnar-lothbrok.github.io/podpaste/docs/reference.html) for the command, the JSON report and the engine, and the [rule list](https://ragnar-lothbrok.github.io/podpaste/docs/rules.html). The same pages are in [`docs/`](docs).
 
 ## Features
@@ -70,6 +71,61 @@ sudo ln -s "$PWD/podpaste.mjs" /usr/local/bin/podpaste
 ```
 
 Keep the `.mjs` ending on the file itself. Early releases of Node.js 20 cannot run it without that.
+
+## Run it locally
+
+These steps take you from a fresh clone to the page and the command running on your own machine. You need git and Node.js 24, which comes with npm. You do not need `kubectl`, a cluster, a database or an account, and there is nothing to configure or sign in to.
+
+1. Get the code.
+
+   ```bash
+   git clone https://github.com/ragnar-lothbrok/podpaste.git
+   cd podpaste
+   ```
+
+2. Install what the build needs. You should see a line that starts with `added` and no errors.
+
+   ```bash
+   npm ci
+   ```
+
+3. Build it. It finishes without errors and creates `dist/podpaste.mjs`, the command line tool, and the folder `_site`, the web page with the docs.
+
+   ```bash
+   npm run build
+   ```
+
+4. Run the command on a sample. The first answer should be `1. Container was killed for running out of memory`.
+
+   ```bash
+   node dist/podpaste.mjs samples/oom-killed.txt
+   ```
+
+5. Start the page. It prints `http://localhost:4378` and keeps running. Open that address, pick a file under "Load a sample", and the answers appear. The docs are at `http://localhost:4378/docs/`.
+
+   ```bash
+   npm run dev
+   ```
+
+   If the port is taken, choose another one:
+
+   ```bash
+   PORT=4380 npm run dev
+   ```
+
+**Run the tests.** In another terminal, or after you stop the page. The summary at the end should say `fail 0`. Run the build first, because some tests use the built files.
+
+```bash
+npm test
+```
+
+To check the types as well, as CI does:
+
+```bash
+npm run check
+```
+
+**Stop it.** Press Ctrl+C in the terminal where `npm run dev` is running. Nothing else keeps running, and podpaste stores no data, so there is nothing to clean up.
 
 ## Options and exit codes
 
@@ -226,15 +282,7 @@ If you have access to the cluster, those can look things up that podpaste cannot
 
 ## Develop
 
-Needs Node.js 24.
-
-```bash
-npm ci
-npm run check
-npm run build
-npm test
-npm run dev
-```
+Set up as in [Run it locally](#run-it-locally). The commands you will use:
 
 | Command | What it does |
 |---|---|

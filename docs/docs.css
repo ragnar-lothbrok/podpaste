@@ -44,6 +44,10 @@ tbody tr:last-child td { border-bottom: 0; }
 th { font-size: .8125rem; color: var(--soft); font-weight: 600; white-space: nowrap; }
 td code { white-space: nowrap; background: none; border: 0; padding: 0; }
 .count { color: var(--soft); font-weight: 400; font-size: 1rem; }
+.steps { padding-left: 22px; max-width: none; }
+.steps li { margin-bottom: 14px; }
+.steps pre { margin: 8px 0; }
+kbd { font: .8125rem var(--mono); background: var(--code); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 6px; }
 .note { background: var(--mark); border-radius: 8px; padding: 12px 16px; max-width: 72ch; }
 footer { padding-block: 24px 40px; color: var(--soft); font-size: .875rem; border-top: 1px solid var(--line); margin-top: 40px; }
 @media (max-width: 640px) {
