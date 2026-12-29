@@ -6,6 +6,7 @@ It is for developers and operators who have the text but not the access, or not 
 
 - **Try it:** [open the page](https://ragnar-lothbrok.github.io/podpaste/) and load a sample, or paste your own text.
 - **Use it now:** [Quick start](#quick-start) needs one downloaded file. [Run it locally](#run-it-locally) builds the page and the command from a clone.
+- **How it is built:** [Architecture and design](#architecture-and-design) has the diagrams, the data model and the design decisions.
 - **Docs:** [overview](https://ragnar-lothbrok.github.io/podpaste/docs/), [reference](https://ragnar-lothbrok.github.io/podpaste/docs/reference.html) for the command, the JSON report and the engine, and the [rule list](https://ragnar-lothbrok.github.io/podpaste/docs/rules.html). The same pages are in [`docs/`](docs).
 
 ## Features
@@ -19,6 +20,259 @@ It is for developers and operators who have the text but not the access, or not 
 - Says so when no rule matches, and lists what else to paste.
 - Masks likely secrets, addresses, private hosts and registry names before you share a report.
 - Three ways to use it: a web page that keeps everything in the browser, a one-file command line tool, and a TypeScript module.
+
+## Architecture and design
+
+podpaste is one engine with two thin front ends. It has no server, no database and no account. Everything runs where you start it: in your browser tab or in your terminal.
+
+### Architecture
+
+```mermaid
+flowchart TB
+  subgraph local["Your machine: the text and the report stay here"]
+    input["kubectl output: pasted, piped or given as files"]
+    subgraph tab["Browser tab"]
+      page["Web page"]
+      engineA["Engine, bundled into app.js"]
+    end
+    subgraph term["Terminal"]
+      cli["Command line tool"]
+      engineB["Engine, bundled into podpaste.mjs"]
+    end
+    report["Report: answers on the page, terminal text or JSON"]
+  end
+  subgraph gh["GitHub"]
+    repo["Repository"]
+    ci["GitHub Actions: type check, build, tests"]
+    site["GitHub Pages: static files only"]
+  end
+  cluster["Kubernetes cluster: never contacted"]
+
+  input --> page
+  input --> cli
+  page --> engineA
+  cli --> engineB
+  engineA --> report
+  engineB --> report
+  repo --> ci
+  ci -->|"publishes the built files"| site
+  site -->|"page files, one download"| page
+  site -->|"podpaste.mjs, one download"| cli
+```
+
+The only network traffic is the download of the files from GitHub Pages. After that nothing is sent anywhere: the page has no code that makes a request, and its content security policy sets `connect-src 'none'`, so the browser would block one. The command line tool only reads files or standard input and writes to standard output.
+
+| Part | What it does | Where the code is |
+|---|---|---|
+| Engine | Splits the text into parts, reads pods and other objects from it, runs the rules and builds the report. Also masks a report and renders it as text. No page or terminal code | `src/engine/` |
+| Parser | Works out what each part of the text is (describe, YAML, JSON, events, pod list, logs) and builds one picture per pod | `src/engine/parse.ts` |
+| Rules | 58 fixed rules. Each one checks the picture of a pod and returns matches with the lines they rest on | `src/engine/rules/` |
+| Masking | Replaces likely secrets, addresses, private hosts and registries in a finished report | `src/engine/mask.ts` |
+| Text output | Turns a report into plain text, with the pod summary | `src/engine/render.ts` |
+| Web page | A text box and the answers next to it. Builds the answers with `textContent` only | `src/web/` |
+| Command line tool | Reads files or standard input, prints text or JSON, sets the exit code | `src/cli.ts` |
+| Build | Bundles the engine into `dist/podpaste.mjs` for the terminal and into `_site/app.js` for the page, and copies the docs into `_site/docs` | `scripts/build.mjs` |
+| Docs site | Plain HTML pages and the JSON Schema of the report, generated from the rule definitions | `docs/`, `scripts/docs.ts`, `scripts/pages.ts` |
+| Samples | Invented input for the page and the tests | `samples/`, `scripts/samples.ts` |
+| GitHub Actions | On every pull request and every push to `main`: type check, build, tests. On `main` it also publishes `_site` to GitHub Pages | `.github/workflows/ci.yml` |
+
+### Main flows
+
+Paste text into the page and get an answer:
+
+```mermaid
+sequenceDiagram
+  actor U as You
+  participant P as Web page
+  participant E as Engine
+  U->>P: Paste kubectl output
+  P->>E: analyze(text)
+  E->>E: Split the text into parts
+  E->>E: Read pods, events and logs
+  E->>E: Run every rule on every pod
+  E-->>P: Report with findings and line numbers
+  P-->>U: Answers, each with its evidence
+  U->>P: Copy masked report
+  P->>E: maskReport(report, text)
+  E-->>P: Masked report
+  P-->>U: Preview to read before copying
+```
+
+Pipe output into the command line tool in a script:
+
+```mermaid
+sequenceDiagram
+  actor S as Shell or script
+  participant C as Command line tool
+  participant E as Engine
+  S->>C: Text on standard input, or file names
+  C->>C: Read the options and the input
+  C->>E: analyze(inputs)
+  E-->>C: Report
+  opt --share
+    C->>E: maskReport(report, input)
+    E-->>C: Masked report
+  end
+  alt --json
+    C-->>S: Report as JSON
+  else text
+    C->>E: renderText(report)
+    E-->>C: Plain text
+    C-->>S: Text report
+  end
+  C-->>S: Exit code 0, 2 or 3
+```
+
+### Data model
+
+There is no database. These are the structures the engine works with. The parser fills the left side, the rules read it, and the report on the right side is what comes out. The types are in `src/engine/types.ts` and `src/engine/context.ts`.
+
+```mermaid
+classDiagram
+  class Input {
+    name
+    text
+  }
+  class Parsed {
+    lines
+    detected
+    pods
+  }
+  class Line {
+    source
+    n
+    text
+  }
+  class Detected {
+    kind
+    source
+    from
+    to
+    note
+  }
+  class Pod {
+    name
+    namespace
+    phase
+    reason
+    message
+    owner
+    tableStatus
+    tableReady
+    conditions
+  }
+  class Container {
+    name
+    init
+    image
+    ready
+    restarts
+    memoryLimit
+    probes
+  }
+  class StateInfo {
+    kind
+    reason
+    message
+    exitCode
+  }
+  class PodEvent {
+    type
+    reason
+    message
+    object
+    namespace
+    container
+    loose
+  }
+  class LogChunk {
+    span
+    container
+  }
+  class Rule {
+    id
+    title
+    about
+    docs
+    check(context)
+  }
+  class Report {
+    tool
+    version
+    pods
+    notes
+  }
+  class Finding {
+    rule
+    title
+    role
+    pod
+    namespace
+    container
+    object
+    explanation
+    confidence
+  }
+  class Evidence {
+    source
+    line
+    text
+  }
+  class Command {
+    run
+    why
+    changesCluster
+  }
+  class Fix {
+    kind
+    body
+    why
+    changesCluster
+  }
+  class DocLink {
+    label
+    url
+  }
+
+  Input --> Parsed : parse
+  Parsed *-- Line
+  Parsed *-- Detected
+  Parsed *-- Pod
+  Pod *-- Container
+  Pod *-- PodEvent
+  Pod *-- LogChunk
+  Container *-- StateInfo : state and lastState
+  Rule ..> Pod : reads through Context
+  Rule ..> Finding : each match becomes one
+  Report *-- Detected
+  Report *-- Finding : findings
+  Report *-- Command : askFor
+  Finding *-- Evidence
+  Finding *-- Command : next
+  Finding *-- Fix : fixes
+  Finding *-- DocLink : docs
+  Rule *-- DocLink
+```
+
+- **Line numbers travel with the data.** Every value the parser reads keeps the lines it came from, as a span of two indexes into `lines`. A rule hands spans back, and the engine copies those input lines into `Evidence` unchanged.
+- **Other objects are kept as events.** A Job, CronJob or Deployment has no structure of its own. Its status lines, conditions and events become `PodEvent` entries with `object` set, for example `job/nightly-report`. A finding about one has `object` in place of `pod`.
+- **`pods` in the report** is a short list for the summary: name, namespace, status, whether the pod is healthy now, how many findings name it and the title of the first.
+- **Where state is kept:** in memory only. The page holds your text in the text box and the last report in a variable. It uses no cookies, no local storage and nothing in the address. Reloading the page clears it. The command line tool keeps nothing between runs.
+- **What is read:** plain text. That is `kubectl describe` output, YAML and JSON objects, the events and pod tables, and log lines, in one paste or in several files.
+- **What is written:** the report, as text or as JSON, to the page or to standard output. No file is written. The JSON form is described by [`docs/report.schema.json`](docs/report.schema.json), and a test checks real reports against it.
+
+### Design decisions
+
+- **Fixed rules, no model and no service.** The same text always gives the same answer, the tool works offline, and nothing you paste has to leave your machine.
+- **One engine, two front ends.** The page and the command line tool are thin layers over the same module, so they cannot disagree.
+- **Text in, never a cluster connection.** It reads what you paste, so it also works for output from a colleague, a ticket or a cluster you cannot reach. The price is that it only knows what is in the text.
+- **Evidence is copied, not rewritten.** Each answer quotes the input lines with their numbers, so you can check it against your own text.
+- **Cause or clue, with a confidence level.** A bare exit code or a Job that gave up narrows things down but does not explain a failure, and the report says so.
+- **Rules match wording that Kubernetes itself prints.** The message formats were taken from the Kubernetes source, and every rule has a text that must match and a close one that must not.
+- **Pasted names are checked before they go into a command.** Only plain Kubernetes names are used. Anything else becomes a placeholder, so pasted text cannot smuggle in a shell command.
+- **The page builds its output with `textContent` only**, and its content security policy allows no network requests, so pasted text cannot become markup or be sent away.
+- **Masking is a separate last step.** It runs on the finished report and needs the whole input, because a value may look private in one place only. It works by pattern and can miss things.
+- **One runtime dependency, bundled in.** The `yaml` parser is built into the single file you download, so there is nothing to install.
 
 ## Requirements
 
