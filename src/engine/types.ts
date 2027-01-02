@@ -40,12 +40,19 @@ export interface PodEvent {
   container?: string;
   /** A message pasted on its own, without the event row around it. */
   loose?: boolean;
+  /** Not an event but a status line or setting of `object`, such as "Backoff Limit: 6". */
+  setting?: boolean;
 }
 
 export interface LogChunk { span: Span; container?: string }
 
+/** A pod. With `object` set it stands for something else that has events, such as a Job or a ReplicaSet. */
 export interface Pod {
   name?: string;
+  /** For example `job/nightly`. Objects other than pods have no name, containers or logs here. */
+  object?: string;
+  /** Status lines and settings of `object`. */
+  settings?: Fact[];
   namespace?: string;
   node?: Fact;
   phase?: Fact;
@@ -89,7 +96,7 @@ export interface Finding {
   pod?: string;
   namespace?: string;
   container?: string;
-  /** Set when the finding is about a Job, CronJob or Deployment and not a pod, for example `job/nightly`. */
+  /** Set when the finding is about something other than a pod, for example `job/nightly` or `replicaset/web-5d4f6c7b8`. */
   object?: string;
   explanation: string;
   confidence: { level: Level; reason: string };
@@ -99,12 +106,14 @@ export interface Finding {
   docs: DocLink[];
 }
 
+/** One named pod, with how many findings it has and the title of the first one. */
+export interface ReportPod { name?: string; namespace?: string; status?: string; healthyNow: boolean; findings: number; top?: string }
+
 export interface Report {
   tool: string;
   version: string;
   detected: Detected[];
-  /** Each named pod, with how many findings it has and the title of the first one. */
-  pods: { name?: string; namespace?: string; status?: string; healthyNow: boolean; findings: number; top?: string }[];
+  pods: ReportPod[];
   findings: Finding[];
   /** What else to paste, when the text so far is not enough. */
   askFor: Command[];

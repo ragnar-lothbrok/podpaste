@@ -63,6 +63,7 @@
      Shows whether the server started and on which port.</code></pre>
 
 <h2>How the parts fit</h2>
+<p><img class="diagram" src="diagrams/architecture.svg" width="1120" height="680" alt="Your machine holds the browser tab and the terminal, each with its own copy of the engine. GitHub Pages only serves the files, once. The cluster is never contacted."></p>
 <ol class="flow">
   <li><strong>Your text</strong>Pasted into the page, piped into the command, or given as files.</li>
   <li><strong>Parser</strong>Works out what each part is and builds one picture per pod.</li>

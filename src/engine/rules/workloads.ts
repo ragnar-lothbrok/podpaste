@@ -1,39 +1,27 @@
 import { change, confident, look, safe, yaml, type Context, type Match, type Message, type Rule } from '../context.ts';
 import { docs } from '../docs.ts';
+import type { Fact } from '../types.ts';
 
 type Kind = 'job' | 'cronjob' | 'deployment';
 
-/** One Job, CronJob or Deployment named in the text, with the message a rule matched on. */
-interface Found { hit: Message; name: string; ns: string; fact(re: RegExp): Message | undefined; where: Match['workload'] }
+/** The Job, CronJob or Deployment a rule looks at, with the message it matched on. */
+interface Found { hit: Message; name: string; ns: string; fact(re: RegExp): Fact | undefined; where: Match['workload'] }
 
 /**
- * Events and status lines of objects other than pods, grouped by object.
- * A message pasted on its own names no object, so it forms a group of its own.
+ * The last matching message of an object of this kind, as a list of none or one.
+ * A message pasted on its own names no object, so it counts as well.
  */
 function find(ctx: Context, kind: Kind, test: (m: Message) => boolean): Found[] {
-  const groups = new Map<string, Message[]>();
-  for (const m of ctx.messages) {
-    const object = m.event?.object?.toLowerCase();
-    if (object ? !object.startsWith(`${kind}/`) : !m.event) continue;
-    const key = object ?? '';
-    groups.set(key, [...(groups.get(key) ?? []), m]);
-  }
-  const out: Found[] = [];
-  for (const [key, all] of groups) {
-    const hit = all.filter((m) => m.reason !== 'Describe' && test(m)).at(-1);
-    if (!hit) continue;
-    const namespace = all.find((m) => m.event?.namespace)?.event?.namespace ?? (key ? undefined : ctx.pod.namespace);
-    out.push({
-      hit, name: safe(key.split('/')[1], `<${kind}>`), ns: safe(namespace, '<namespace>'),
-      fact: (re) => all.find((m) => m.reason === 'Describe' && re.test(m.text)),
-      where: { object: key || undefined, namespace },
-    });
-  }
-  return out;
+  const object = ctx.pod.object;
+  if (object && !object.startsWith(`${kind}/`)) return [];
+  const hit = ctx.last((m) => !!m.event && test(m));
+  return hit ? [{ hit, name: safe(object?.split('/')[1], `<${kind}>`), ns: ctx.ns, fact: (re) => setting(ctx, re), where: { object, namespace: ctx.pod.namespace } }] : [];
 }
 
+const setting = (ctx: Context, re: RegExp) => ctx.pod.settings?.find((s) => re.test(s.value));
+
 /** The value of a status line such as "Backoff Limit: 6". */
-const value = (m: Message | undefined) => m?.text.replace(/^[^:]+:\s*/, '').replace(/s$/, '');
+const value = (f: Fact | undefined) => f?.value.replace(/^[^:]+:\s*/, '').replace(/s$/, '');
 
 const jobPods = (f: Found) => [
   look(`kubectl get pods -n ${f.ns} -l job-name=${f.name}`, 'Lists the pods this Job made. Failed pods stay until the Job is removed.'),
@@ -159,24 +147,16 @@ export const workloadRules: Rule[] = [
     about: 'A CronJob whose Suspend setting is true.',
     docs: [docs.cronJob],
     check: (ctx) => {
-      const out: Match[] = [];
-      const seen = new Set<string>();
-      for (const m of ctx.messages) {
-        const object = m.event?.object?.toLowerCase() ?? '';
-        if (m.reason !== 'Describe' || !object.startsWith('cronjob/') || !/^Suspend:\s*true$/i.test(m.text) || seen.has(object)) continue;
-        seen.add(object);
-        const name = safe(object.split('/')[1], '<cronjob>');
-        const ns = safe(m.event?.namespace, '<namespace>');
-        out.push({
-          workload: { object, namespace: m.event?.namespace },
-          explanation: 'While spec.suspend is true the controller starts no new jobs for this CronJob. Jobs that already run are not touched. Someone or some tool set this, often for maintenance, and it stays until it is set back.',
-          confidence: ['medium', 'The setting is certain. Whether it was left on by mistake is not in the text.'],
-          evidence: [m.span],
-          next: [look(`kubectl get cronjob ${name} -n ${ns}`, 'The SUSPEND column shows the current value.')],
-          fixes: [change(`kubectl patch cronjob ${name} -n ${ns} -p '{"spec":{"suspend":false}}'`, 'Lets it start jobs again. If the CronJob comes from a manifest or a chart, change it there too, or the next deploy will suspend it again.')],
-        });
-      }
-      return out;
+      const on = ctx.pod.object?.startsWith('cronjob/') ? setting(ctx, /^Suspend:\s*true$/i) : undefined;
+      if (!on) return [];
+      const name = safe(ctx.pod.object?.split('/')[1], '<cronjob>');
+      return [{
+        explanation: 'While spec.suspend is true the controller starts no new jobs for this CronJob. Jobs that already run are not touched. Someone or some tool set this, often for maintenance, and it stays until it is set back.',
+        confidence: ['medium', 'The setting is certain. Whether it was left on by mistake is not in the text.'],
+        evidence: [on.span],
+        next: [look(`kubectl get cronjob ${name} -n ${ctx.ns}`, 'The SUSPEND column shows the current value.')],
+        fixes: [change(`kubectl patch cronjob ${name} -n ${ctx.ns} -p '{"spec":{"suspend":false}}'`, 'Lets it start jobs again. If the CronJob comes from a manifest or a chart, change it there too, or the next deploy will suspend it again.')],
+      }];
     },
   },
   {
@@ -203,7 +183,7 @@ export const workloadRules: Rule[] = [
     docs: [docs.deployment],
     check: (ctx) => find(ctx, 'deployment', (m) => /^(MinimumReplicasUnavailable|RolloutWaiting)$/.test(m.reason) || /Deployment does not have minimum availability/.test(m.text)).flatMap((f) => {
       // The timeout says more, so this one stays quiet when both are present.
-      if (find(ctx, 'deployment', (m) => m.reason === 'ProgressDeadlineExceeded').some((x) => x.where?.object === f.where?.object)) return [];
+      if (find(ctx, 'deployment', (m) => m.reason === 'ProgressDeadlineExceeded').length) return [];
       const waiting = f.hit.reason === 'RolloutWaiting';
       return [{
         workload: f.where, role: 'clue',

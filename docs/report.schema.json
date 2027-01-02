@@ -177,7 +177,7 @@
         },
         "object": {
           "type": "string",
-          "description": "Set in place of pod when the finding is about a Job, CronJob or Deployment, for example job/nightly-report."
+          "description": "Set in place of pod when the finding is about something other than a pod, for example job/nightly-report."
         },
         "explanation": {
           "type": "string"

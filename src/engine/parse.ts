@@ -32,7 +32,7 @@ const LOOSE: [RegExp, string][] = [
 const badCondition = (type: string, status: string) =>
   (/^(Progressing|Available)$/.test(type) && status === 'False') || (/^(Failed|FailureTarget|ReplicaFailure)$/.test(type) && status === 'True');
 
-/** The status lines of other objects that the rules use. They are kept as events with the reason Describe. */
+/** The status lines of other objects that the rules use. They end up in `settings`. */
 const WORKLOAD_LINES: Record<string, RegExp> = {
   job: /^(Backoff Limit|Active Deadline Seconds|Pods Statuses|Suspend):\s+\S/,
   cronjob: /^(Schedule|Time Zone|Concurrency Policy|Suspend|Starting Deadline Seconds|Last Schedule Time):\s+\S/,
@@ -44,7 +44,10 @@ const WORKLOAD_KEYS: Record<string, [where: 'spec' | 'status', key: string, labe
   deployment: [['spec', 'replicas', 'Replicas'], ['status', 'unavailableReplicas', 'Unavailable Replicas']],
 };
 
-interface Segment { kind: InputKind | 'other describe'; start: number; end: number; hint?: string }
+interface Segment { kind: InputKind | 'other describe'; start: number; end: number; hint?: LogHint }
+
+/** What a pasted `kubectl logs` line says about the log below it. */
+interface LogHint { pod?: string; namespace?: string; container?: string }
 
 export function parse(inputs: Input[]): Parsed {
   const lines: Line[] = [];
@@ -60,7 +63,7 @@ export function parse(inputs: Input[]): Parsed {
   const pods: Pod[] = [];
   const detected: Detected[] = [];
   const looseEvents: PodEvent[] = [];
-  const logs: LogChunk[] = [];
+  const logs: { chunk: LogChunk; from?: LogHint }[] = [];
 
   for (const s of segments) {
     const d: Detected = {
@@ -87,17 +90,26 @@ export function parse(inputs: Input[]): Parsed {
         const rollout = /^\s*(?:error: |Waiting for )deployment "([^"]+)"/.exec(lines[i].text)?.[1];
         looseEvents.push({ reason: hit[1], message: lines[i].text.trim(), span: [i, i], loose: true, object: rollout && `deployment/${rollout}` });
       }
-      logs.push({ span: [s.start, s.end], container: s.hint });
+      logs.push({ chunk: { span: [s.start, s.end], container: s.hint?.container }, from: s.hint });
     }
   }
 
   attachEvents(pods, looseEvents);
   if (logs.length) {
-    // Logs carry no pod name, so they are only tied to a pod when there is one to choose from.
-    const broken = pods.filter((p) => !podIsHealthy(p));
-    const target = pods.length === 1 ? pods[0] : broken.length === 1 ? broken[0] : undefined;
-    if (target) target.logs.push(...logs);
-    else pods.push({ conditions: [], containers: [], events: [], logs });
+    const loose: LogChunk[] = [];
+    for (const { chunk, from } of logs) {
+      if (!from?.pod) { loose.push(chunk); continue; }
+      let pod = pods.find((p) => p.name === from.pod && sameNamespace(p, from));
+      if (!pod) { pod = { name: from.pod, namespace: from.namespace, conditions: [], containers: [], events: [], logs: [] }; pods.push(pod); }
+      pod.logs.push(chunk);
+    }
+    // Other logs carry no pod name, so they are only tied to a pod when there is one to choose from.
+    const real = pods.filter((p) => !p.object);
+    const broken = real.filter((p) => !podIsHealthy(p));
+    const target = real.length === 1 ? real[0] : broken.length === 1 ? broken[0] : undefined;
+    if (!loose.length) return { lines, detected, pods };
+    if (target) target.logs.push(...loose);
+    else pods.push({ conditions: [], containers: [], events: [], logs: loose });
   }
   return { lines, detected, pods };
 }
@@ -128,7 +140,7 @@ function markerAt(lines: Line[], i: number, end: number): Segment['kind'] | 'com
 
 function split(lines: Line[], from: number, end: number): Segment[] {
   const out: Segment[] = [];
-  let hint: string | undefined;
+  let hint: LogHint | undefined;
   let i = from;
   const push = (kind: Segment['kind'], start: number, stop: number) => {
     let last = stop - 1;
@@ -141,7 +153,7 @@ function split(lines: Line[], from: number, end: number): Segment[] {
     const start = i;
     if (m === 'command') {
       const c = KUBECTL.exec(lines[i].text)!;
-      hint = c[1].startsWith('log') ? /(?:-c|--container)[ =](\S+)/.exec(c[2])?.[1] : undefined;
+      hint = c[1].startsWith('log') ? logHint(lines[i].text, c[2]) : undefined;
       i++;
       continue;
     }
@@ -177,6 +189,22 @@ function split(lines: Line[], from: number, end: number): Segment[] {
     }
   }
   return out;
+}
+
+/** Reads `kubectl logs web-1 -c app -n shop`. Logs of a Deployment or a selector name no pod. */
+function logHint(line: string, args: string): LogHint {
+  const plain = (v?: string) => (v && /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(v) ? v : undefined);
+  const words: string[] = [];
+  const list = args.trim().split(/\s+/);
+  for (let i = 0; i < list.length && !/^[|>&;]/.test(list[i]); i++) {
+    if (/^(-[cnl]|--(container|namespace|selector|tail|since|since-time|limit-bytes|context|kubeconfig|max-log-requests))$/.test(list[i])) i++;
+    else if (list[i] && !list[i].startsWith('-')) words.push(list[i]);
+  }
+  return {
+    pod: plain(words[0]?.replace(/^(pods?|po)\//, '')),
+    namespace: plain(/(?:^|\s)(?:-n|--namespace)[ =](\S+)/.exec(line)?.[1]),
+    container: /(?:^|\s)(?:-c|--container)[ =](\S+)/.exec(args)?.[1] ?? plain(words[1]),
+  };
 }
 
 const isTableRow = (t: string) => /^\s*(\S+\s+)?\S+(\s\(x\d+ over [^)]+\))?\s+(\S+\s+)*?(Normal|Warning)\s+[A-Z]\w+\s/.test(t);
@@ -319,7 +347,7 @@ function parseWorkload(lines: Line[], s: Segment): { kind?: string; events: PodE
     name ??= /^Name:\s+(\S+)\s*$/.exec(t)?.[1];
     namespace ??= /^Namespace:\s+(\S+)\s*$/.exec(t)?.[1];
     if (!kind) continue;
-    if (WORKLOAD_LINES[kind].test(t)) facts.push({ type: 'Normal', reason: 'Describe', message: t.replace(/:\s+/, ': ').trim(), span: [i, i] });
+    if (WORKLOAD_LINES[kind].test(t)) facts.push({ setting: true, reason: '', message: t.replace(/:\s+/, ': ').trim(), span: [i, i] });
     const c = section === 'Conditions' ? /^\s{2}(\w+)\s+(True|False|Unknown)\s+(\w+)\s*$/.exec(t) : null;
     if (c && badCondition(c[1], c[2])) facts.push({ type: 'Warning', reason: c[3], message: t.trim(), span: [i, i] });
   }
@@ -346,14 +374,16 @@ function parseEventTable(lines: Line[], s: Segment): PodEvent[] {
     }
     const row: Record<string, string> = {};
     cols.forEach((c, k) => { row[c.name] = t.slice(c.at, cols[k + 1]?.at).trim(); });
-    const aligned = (row.TYPE === 'Normal' || row.TYPE === 'Warning') && /^\w+$/.test(row.REASON ?? '');
+    // With -w a long value can push the rest of its row to the right, so no column may start inside a word.
+    const aligned = cols.every((c) => c.at === 0 || /\s/.test(t[c.at - 1] ?? ' ')) && (row.TYPE === 'Normal' || row.TYPE === 'Warning') && /^\w+$/.test(row.REASON ?? '');
     if (aligned) {
       const object = row.OBJECT ?? (row.KIND ? `${row.KIND.toLowerCase()}/${(row.NAME ?? '').replace(/\.[0-9a-f]+$/, '')}` : undefined);
       out.push({ type: row.TYPE, reason: row.REASON, message: row.MESSAGE ?? '', object, namespace: row.NAMESPACE || undefined, container: containerOf(row.SUBOBJECT), span: [i, i] });
     } else {
       // Column positions were lost, which happens when text goes through a chat tool.
       const m = /(Normal|Warning)\s+(\w+)\s+([a-z]+\/\S+)\s+(.*)$/.exec(t);
-      if (m) out.push({ type: m[1], reason: m[2], object: m[3], message: m[4].trim(), span: [i, i] });
+      const namespace = cols[0]?.name === 'NAMESPACE' ? /^\s*(\S+)/.exec(t)?.[1] : undefined;
+      if (m) out.push({ type: m[1], reason: m[2], object: m[3], namespace, message: m[4].trim(), span: [i, i] });
     }
   }
   return out;
@@ -474,7 +504,7 @@ function parseYaml(lines: Line[], s: Segment): { pods: Pod[]; events: PodEvent[]
     const out: PodEvent[] = [];
     for (const [part, key, label] of WORKLOAD_KEYS[kind]) {
       const f = fact(get(root, part), key);
-      if (f) out.push({ ...where, type: 'Normal', reason: 'Describe', message: `${label}: ${f.value}`, span: f.span });
+      if (f) out.push({ ...where, setting: true, reason: '', message: `${label}: ${f.value}`, span: f.span });
     }
     for (const cond of seq(get(root, 'status'), 'conditions')) {
       const type = fact(cond, 'type');
@@ -530,21 +560,35 @@ function mergePod(pods: Pod[], next: Pod): void {
   same.logs.push(...next.logs);
 }
 
+const sameNamespace = (a: { namespace?: string }, b: { namespace?: string }) => !a.namespace || !b.namespace || a.namespace === b.namespace;
+
+/** Gives each event to its pod. Every other object gets an entry of its own, so its problems are not mixed with others. */
 function attachEvents(pods: Pod[], events: PodEvent[]): void {
+  const index = new Map<string, Pod[]>();
+  for (const p of pods) if (p.name) index.set(`pod/${p.name}`, [...(index.get(`pod/${p.name}`) ?? []), p]);
+  let real = pods.length;
   let unnamed: Pod | undefined;
+  const fresh = (more: Partial<Pod>): Pod => { const p = { ...more, conditions: [], containers: [], events: [], logs: [] }; pods.push(p); return p; };
   for (const e of events) {
     const [kind, name] = (e.object ?? '').split('/');
-    if (/^(pod|pods|po)$/.test(kind) && name) {
-      let pod = pods.find((p) => p.name === name);
-      if (!pod) { pod = { name, conditions: [], containers: [], events: [], logs: [] }; pods.push(pod); }
-      pod.events.push(e);
-    } else if (!e.object && pods.length === 1) pods[0].events.push(e);
-    else {
-      if (!unnamed) unnamed = { conditions: [], containers: [], events: [], logs: [] };
-      unnamed.events.push(e);
-    }
+    let pod: Pod;
+    if (name) {
+      const isPod = /^(pod|pods|po)$/.test(kind);
+      const key = isPod ? `pod/${name}` : e.object!;
+      const known = index.get(key) ?? [];
+      let hit = known.find((p) => sameNamespace(p, e));
+      if (!hit) {
+        hit = fresh(isPod ? { name, namespace: e.namespace } : { object: key, namespace: e.namespace });
+        index.set(key, [...known, hit]);
+        if (isPod) real++;
+      }
+      hit.namespace ??= e.namespace;
+      pod = hit;
+    } else if (real === 1 && !unnamed) pod = pods.find((p) => !p.object)!;
+    else pod = unnamed ??= fresh({});
+    if (e.setting) (pod.settings ??= []).push({ value: e.message, span: e.span });
+    else pod.events.push(e);
   }
-  if (unnamed) pods.push(unnamed);
 }
 
 export function podIsHealthy(p: Pod): boolean {

@@ -41,3 +41,13 @@ test('a shared report is masked in both formats and says that masking can miss t
     assert.match(out, /https:\/\/kubernetes\.io\/docs/);
   }
 });
+
+test('IPv6 addresses are masked, and text that only looks like one is kept', () => {
+  const m = new Masker();
+  assert.equal(m.mask('dial tcp [fd00:10:96::a]:5432, again fd00:10:96::A. From 2001:db8:0:0:0:0:0:7334'), 'dial tcp [ip-1]:5432, again [ip-1]. From [ip-2]');
+  assert.doesNotMatch(m.mask('::ffff:10.1.2.3'), /10\.1/);
+  for (const keep of ['at 10:14:08', '[::1]:8080', 'aa:bb:cc:dd:ee:01', 'std::string a::b', 'main.rs:10:5:2']) assert.equal(m.mask(keep), keep);
+  const start = process.cpuUsage();
+  m.mask('1:'.repeat(200_000)); m.mask('a'.repeat(200_000)); m.mask('['.repeat(200_000));
+  assert.ok(process.cpuUsage(start).user / 1000 < 2000);
+});

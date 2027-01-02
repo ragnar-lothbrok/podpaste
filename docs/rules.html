@@ -25,7 +25,7 @@
 <h1>Rules</h1>
 <p class="lead">podpaste has 58 rules. Each one looks for wording that Kubernetes itself prints, quotes the lines it found, and links the documentation its meaning comes from.</p>
 <p>The rule id appears at the end of every answer and as <code>rule</code> in the JSON report. This page is generated from the rule definitions, so it always matches the code.</p>
-<h2>Exits and crashes <span class="count">15</span></h2>
+<h2>Exits and crashes <span class="count">14</span></h2>
 <div class="scroll"><table>
   <thead><tr><th>Rule id</th><th>What it reports and what it looks for</th><th>Kubernetes docs</th></tr></thead>
   <tbody>
@@ -43,7 +43,6 @@
     <tr id="exec-format-error"><td><code>exec-format-error</code></td><td><strong>The program cannot run on this node: wrong format or CPU type</strong><br>&quot;exec format error&quot; in the logs or in a runtime message.</td><td><a href="https://kubernetes.io/docs/concepts/containers/images/" rel="noopener noreferrer">Images</a></td></tr>
     <tr id="dependency-unreachable"><td><code>dependency-unreachable</code></td><td><strong>The application could not reach something it depends on</strong><br>Connection or name lookup errors in the logs of a failing container.</td><td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/" rel="noopener noreferrer">Debug pods</a><br><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/" rel="noopener noreferrer">Debug init containers</a></td></tr>
     <tr id="crash-loop-no-detail"><td><code>crash-loop-no-detail</code></td><td><strong>The container keeps stopping, but the text does not say why</strong><br>CrashLoopBackOff with no exit code or reason in the pasted text.</td><td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/" rel="noopener noreferrer">Debug pods</a><br><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/" rel="noopener noreferrer">Pod lifecycle</a></td></tr>
-    <tr id="startup-failed"><td><code>startup-failed</code></td><td><strong>The startup probe is failing, so the container never gets going</strong><br>Failed startup checks on a container that has not started.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/" rel="noopener noreferrer">Configure liveness, readiness and startup probes</a></td></tr>
   </tbody>
 </table></div>
 <h2>Image pulls <span class="count">10</span></h2>
@@ -71,12 +70,13 @@
     <tr id="config-key-missing"><td><code>config-key-missing</code></td><td><strong>The ConfigMap or Secret exists, but a key is missing</strong><br>A named key was not found in an existing ConfigMap or Secret.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/" rel="noopener noreferrer">Configure a pod to use a ConfigMap</a><br><a href="https://kubernetes.io/docs/concepts/configuration/secret/" rel="noopener noreferrer">Secrets</a></td></tr>
   </tbody>
 </table></div>
-<h2>Probes <span class="count">2</span></h2>
+<h2>Probes <span class="count">3</span></h2>
 <div class="scroll"><table>
   <thead><tr><th>Rule id</th><th>What it reports and what it looks for</th><th>Kubernetes docs</th></tr></thead>
   <tbody>
     <tr id="liveness-failed"><td><code>liveness-failed</code></td><td><strong>The liveness probe is failing, so Kubernetes restarts the container</strong><br>Failed liveness checks, with or without a restart.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/" rel="noopener noreferrer">Configure liveness, readiness and startup probes</a></td></tr>
     <tr id="readiness-failed"><td><code>readiness-failed</code></td><td><strong>The readiness probe is failing, so the pod gets no traffic</strong><br>Failed readiness checks on a container that is not ready.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/" rel="noopener noreferrer">Configure liveness, readiness and startup probes</a></td></tr>
+    <tr id="startup-failed"><td><code>startup-failed</code></td><td><strong>The startup probe is failing, so the container never gets going</strong><br>Failed startup checks on a container that has not started.</td><td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/" rel="noopener noreferrer">Configure liveness, readiness and startup probes</a></td></tr>
   </tbody>
 </table></div>
 <h2>Scheduling <span class="count">6</span></h2>

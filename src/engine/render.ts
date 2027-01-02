@@ -8,7 +8,7 @@ const plain: Paint = { bold: (s) => s, dim: (s) => s, warn: (s) => s };
 export const CHANGES = 'CHANGES THE CLUSTER';
 
 /** One line of the pod summary. */
-export interface SummaryRow { name: string; namespace?: string; status?: string; state: 'finding' | 'unexplained' | 'healthy'; top?: string; findings: number }
+export interface SummaryRow { name: string; label: string; namespace?: string; status?: string; state: 'finding' | 'unexplained' | 'healthy'; top?: string; findings: number }
 
 /** The summary is shown without being asked for from this many pods on. */
 export const SUMMARY_FROM = 4;
@@ -16,8 +16,10 @@ export const SUMMARY_FROM = 4;
 /** One row per named pod: pods with findings first, then pods that are not healthy and not explained, then healthy ones. */
 export function podSummary(r: Report): SummaryRow[] {
   const order = { finding: 0, unexplained: 1, healthy: 2 } as const;
+  // The namespace is only worth showing when there is more than one.
+  const many = new Set(r.pods.map((p) => p.namespace).filter(Boolean)).size > 1;
   return r.pods.map((p): SummaryRow => ({
-    name: p.name ?? '', namespace: p.namespace, status: p.status, top: p.top, findings: p.findings,
+    name: p.name ?? '', label: many && p.namespace ? `${p.namespace}/${p.name}` : p.name ?? '', namespace: p.namespace, status: p.status, top: p.top, findings: p.findings,
     state: p.findings ? 'finding' : p.healthyNow ? 'healthy' : 'unexplained',
   })).sort((a, b) => order[a.state] - order[b.state]);
 }
@@ -26,12 +28,12 @@ function summaryText(r: Report, paint: Paint): string[] {
   const rows = podSummary(r);
   const count = (state: SummaryRow['state']) => rows.filter((x) => x.state === state).length;
   const shown = rows.filter((x) => x.state !== 'healthy');
-  const width = Math.min(48, Math.max(0, ...shown.map((x) => x.name.length)));
+  const width = Math.min(48, Math.max(0, ...shown.map((x) => x.label.length)));
   const status = Math.max(0, ...shown.map((x) => (x.status ?? '').length));
   const out = [paint.bold(`Pods: ${rows.length} named, ${count('finding')} with findings, ${count('unexplained')} not healthy and not explained, ${count('healthy')} healthy`)];
   for (const x of shown) {
     const what = x.top ? `${x.top}${x.findings > 1 ? ` (+${x.findings - 1} more)` : ''}` : 'no rule matched';
-    out.push(`  ${x.name.padEnd(width)}  ${(x.status ?? '').padEnd(status)}  ${what}`.trimEnd());
+    out.push(`  ${x.label.padEnd(width)}  ${(x.status ?? '').padEnd(status)}  ${what}`.trimEnd());
   }
   const other = r.findings.filter((f) => !f.pod);
   for (const f of other) out.push(`  ${(f.object ?? 'not tied to a pod').padEnd(width)}  ${''.padEnd(status)}  ${f.title}`);

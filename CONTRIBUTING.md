@@ -29,7 +29,7 @@ npm test
 
 ## Tests
 
-Everything runs with `npm test`, after `npm run build`. Without a build, the tests of the built files are skipped.
+Everything runs with `npm test`, after `npm run build`. Without a build, the tests of the built files and of the page are skipped.
 
 | File | What it checks |
 |---|---|
@@ -39,6 +39,7 @@ Everything runs with `npm test`, after `npm run build`. Without a build, the tes
 | `test/cli.test.ts` | Options, output and exit codes of the command line tool |
 | `test/samples.test.ts` | The expected answers for every file in `samples/`, and that the page offers each sample. Samples are written by `node scripts/samples.ts`, and the page takes its list from `scripts/build.mjs` |
 | `test/docs.test.ts` | That the docs match the code: rule list, options, exports and the report schema |
+| `test/page.test.ts` | The built page in real Chrome: every sample, line jumps, the pod summary, masking, pasted markup staying text, no stored data and no requests |
 | `test/built.test.ts` | That the built command line file runs on its own and the built page loads nothing from other sites |
 
 To run one file:
@@ -49,7 +50,9 @@ node --test test/rules.test.ts
 
 `npm run check` checks the types. There is no separate lint step.
 
-The page has no automated browser test. If you change `src/web/`, open it with `npm run dev`, load each sample at a desktop and a phone width, and check that the browser console stays empty.
+The page tests use the Chrome that is already on your machine, in headless mode with a throwaway profile. Without Chrome they are skipped, and CI runs them. Set `CHROME_PATH` if yours is in an unusual place. If you change how the page looks, also open it with `npm run dev` at a desktop and a phone width.
+
+The diagrams in `docs/diagrams/` are described in `scripts/diagrams.ts`, and `npm run docs` writes both the `.drawio` and the `.svg` files. Change them there and not in draw.io, or the next run overwrites your change.
 
 ## Code layout
 

@@ -1,7 +1,7 @@
 import { Context, type Match, type Rule } from './context.ts';
 import { parse, podIsHealthy } from './parse.ts';
 import { rules } from './rules/index.ts';
-import type { Command, Evidence, Finding, Input, Line, Report, Span } from './types.ts';
+import type { Command, Evidence, Finding, Input, Line, Pod, Report, Span } from './types.ts';
 
 export * from './types.ts';
 export type { Context, Match, Rule } from './context.ts';
@@ -14,6 +14,10 @@ export const NAME = 'podpaste';
 export const VERSION = '0.2.0';
 
 const LEVELS = { high: 0, medium: 1, low: 2 } as const;
+
+/** Two namespaces can hold pods with the same name, so both have to match. */
+export const isAbout = (f: { pod?: string; namespace?: string }, p: { name?: string; namespace?: string }) =>
+  f.pod !== undefined && f.pod === p.name && f.namespace === p.namespace;
 
 /** Reads pasted kubectl output and returns what it explains. Runs offline and has no side effects. */
 export function analyze(input: string | Input[], ruleSet: Rule[] = rules): Report {
@@ -29,14 +33,17 @@ export function analyze(input: string | Input[], ruleSet: Rule[] = rules): Repor
 
   const notes: string[] = [];
   const named = pods.filter((p) => p.name);
-  const past = new Set(contexts.filter((c) => c.healthy && c.pod.name).map((c) => c.pod.name));
-  if (findings.some((f) => past.has(f.pod))) notes.push('A pod here is running and ready now, so its findings describe an earlier problem.');
+  const key = (namespace?: string, name?: string) => `${namespace ?? ''}/${name ?? ''}`;
+  const byPod = new Map<string, Finding[]>();
+  for (const f of findings) if (f.pod) { const k = key(f.namespace, f.pod); const list = byPod.get(k); if (list) list.push(f); else byPod.set(k, [f]); }
+  const about = (p: Pod) => byPod.get(key(p.namespace, p.name)) ?? [];
+  if (named.some((p) => about(p).length && podIsHealthy(p))) notes.push('A pod here is running and ready now, so its findings describe an earlier problem.');
   if (contexts.some((c) => c.pod.containers.length > 1 && c.pod.logs.some((l) => !l.container))) notes.push('Logs do not say which container they came from. Check that quoted log lines belong to the container named in the finding.');
 
   return {
     tool: NAME, version: VERSION, detected,
     pods: named.map((p) => {
-      const mine = findings.filter((f) => f.pod === p.name && (!f.namespace || !p.namespace || f.namespace === p.namespace));
+      const mine = about(p);
       return { name: p.name, namespace: p.namespace, status: p.tableStatus?.value ?? p.phase?.value, healthyNow: podIsHealthy(p), findings: mine.length, top: mine[0]?.title };
     }),
     findings, askFor: askFor(contexts, findings, detected.map((d) => d.kind)), notes,
@@ -46,7 +53,7 @@ export function analyze(input: string | Input[], ruleSet: Rule[] = rules): Repor
 function finding(rule: Rule, m: Match, ctx: Context, lines: Line[]): Finding {
   return {
     rule: rule.id, title: m.title ?? rule.title, role: m.role ?? 'cause',
-    ...(m.workload ? { namespace: m.workload.namespace, object: m.workload.object } : { pod: ctx.pod.name, namespace: ctx.pod.namespace }), container: m.container,
+    ...(m.workload ?? (ctx.pod.object ? { object: ctx.pod.object, namespace: ctx.pod.namespace } : { pod: ctx.pod.name, namespace: ctx.pod.namespace })), container: m.container,
     explanation: m.explanation, confidence: { level: m.confidence[0], reason: m.confidence[1] },
     evidence: quote(m.evidence, lines), next: m.next ?? [], fixes: m.fixes ?? [], docs: rule.docs,
   };
@@ -61,7 +68,7 @@ function quote(spans: (Span | undefined)[], lines: Line[]): Evidence[] {
 
 function askFor(contexts: Context[], findings: Finding[], kinds: string[]): Command[] {
   if (findings.some((f) => f.role === 'cause' && f.confidence.level !== 'low')) return [];
-  const ctx = contexts.find((c) => !c.healthy) ?? contexts[0];
+  const ctx = contexts.find((c) => !c.healthy && !c.pod.object) ?? contexts.find((c) => !c.healthy) ?? contexts[0];
   const ref = ctx?.ref ?? '<pod> -n <namespace>';
   const ns = ctx?.ns ?? '<namespace>';
   const add = (run: string, why: string): Command => ({ run, why, changesCluster: false });

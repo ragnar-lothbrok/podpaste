@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { analyze, maskReport, NAME, renderText, rules, VERSION, type Input, type Report } from './engine/index.ts';
+import { readFileSync, readSync } from 'node:fs';
+import { analyze, isAbout, maskReport, NAME, renderText, rules, VERSION, type Input, type Report } from './engine/index.ts';
 
 const HELP = `${NAME} ${VERSION}
 Explains why a Kubernetes pod is failing, from kubectl output. It never contacts a cluster.
@@ -22,10 +22,29 @@ Exit status: 0 when the text was read, whatever was found. 2 when there was noth
 3 only with --fail-on-cause, when a likely cause was found.
 `;
 
+/** Reads standard input to its end. A pipe can be open with nothing in it yet, for example while kubectl is still working. */
+function readStdin(): string {
+  const parts: Uint8Array[] = [];
+  const chunk = new Uint8Array(65536);
+  for (;;) {
+    try {
+      const n = readSync(0, chunk);
+      if (!n) break;
+      parts.push(chunk.slice(0, n));
+    } catch (e) {
+      const { code } = e as { code?: string };
+      if (code === 'EOF') break;
+      if (code !== 'EAGAIN') throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+  return new TextDecoder().decode(Buffer.concat(parts));
+}
+
 /** A cause with high or medium confidence, on something that is not running and ready now. */
 function hasLikelyCause(report: Report): boolean {
-  const fine = new Set(report.pods.filter((p) => p.healthyNow).map((p) => p.name));
-  return report.findings.some((f) => f.role === 'cause' && f.confidence.level !== 'low' && !(f.pod && fine.has(f.pod)));
+  const fine = report.pods.filter((p) => p.healthyNow);
+  return report.findings.some((f) => f.role === 'cause' && f.confidence.level !== 'low' && !fine.some((p) => isAbout(f, p)));
 }
 
 function main(argv: string[]): number {
@@ -52,7 +71,7 @@ function main(argv: string[]): number {
   const inputs: Input[] = [];
   for (const f of files) {
     try {
-      inputs.push({ name: f === '-' ? 'stdin' : f, text: readFileSync(f === '-' ? 0 : f, 'utf8') });
+      inputs.push({ name: f === '-' ? 'stdin' : f, text: f === '-' ? readStdin() : readFileSync(f, 'utf8') });
     } catch (e) {
       process.stderr.write(`Cannot read ${f}: ${(e as Error).message}\n`);
       return 2;

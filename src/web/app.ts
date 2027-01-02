@@ -1,4 +1,4 @@
-import { analyze, CHANGES, maskReport, podSummary, renderText, rules, SUMMARY_FROM, type Command, type Finding, type Fix, type Report } from '../engine/index.ts';
+import { analyze, CHANGES, isAbout, maskReport, podSummary, renderText, rules, SUMMARY_FROM, type Command, type Finding, type Fix, type Report } from '../engine/index.ts';
 
 declare const SAMPLES: Record<string, string>;
 
@@ -77,7 +77,6 @@ function card(f: Finding): HTMLElement {
   });
   parts.push(links);
   const a = el('article', `finding ${f.role}`, ...parts);
-  if (f.pod) a.dataset.pod = f.pod;
   a.tabIndex = -1;
   return a;
 }
@@ -89,11 +88,12 @@ function summary(r: Report): HTMLElement {
   const list = el('ul', 'pods');
   for (const x of rows.filter((y) => y.state !== 'healthy')) {
     const what = x.top ? `${x.top}${x.findings > 1 ? ` (+${x.findings - 1} more)` : ''}` : 'no rule matched';
-    const name = el(x.top ? 'button' : 'span', 'pod', x.name);
+    const name = el(x.top ? 'button' : 'span', 'pod', x.label);
     if (x.top) {
       (name as HTMLButtonElement).type = 'button';
       name.addEventListener('click', () => {
-        const target = [...document.querySelectorAll<HTMLElement>('.finding')].find((c) => c.dataset.pod === x.name);
+        // The cards are in the order of the findings.
+        const target = document.querySelectorAll<HTMLElement>('.finding')[r.findings.findIndex((f) => isAbout(f, x))];
         target?.scrollIntoView({ block: 'start' });
         target?.focus({ preventScroll: true });
       });

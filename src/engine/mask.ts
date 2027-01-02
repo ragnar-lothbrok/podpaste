@@ -16,6 +16,12 @@ const TOKENS: RegExp[] = [
   /\b(?:gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{15,}|xox[abprs]-[\w-]{10,}|npm_\w{30,}|AIza[\w-]{30,}|(?:sk|rk|pk)[-_](?:live_|test_|proj-)?[\w-]{16,}|dckr_pat_[\w-]{15,})/g,
 ];
 
+const V6 = '(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}';
+const IPV6 = new RegExp(String.raw`\[(${V6})\]|(?<![\w:.])(${V6})(?![\w:]|\.\d)`, 'gi');
+/** Times such as 10:14:08, hardware addresses and names such as a::b look similar, so the shape is checked too. */
+const isIpv6 = (ip: string) => ip !== '::1' && /\d/.test(ip) && ip.split('::').length <= 2
+  && (ip.includes('::') ? ip.length > 3 : ip.split(':').length === 8 && !/^:|:$/.test(ip));
+
 /** Remembers replacements, so one host gets the same placeholder everywhere. */
 export class Masker {
   private hosts = new Map<string, string>();
@@ -69,7 +75,12 @@ export class Masker {
       if (!this.ips.has(ip)) this.ips.set(ip, `[ip-${this.ips.size + 1}]`);
       return this.ips.get(ip)!;
     });
-    return out;
+    return out.replace(IPV6, (all, bracketed, bare) => {
+      const ip = (bracketed ?? bare).toLowerCase();
+      if (!isIpv6(ip)) return all;
+      if (!this.ips.has(ip)) this.ips.set(ip, `[ip-${this.ips.size + 1}]`);
+      return this.ips.get(ip)!;
+    });
   }
 }
 

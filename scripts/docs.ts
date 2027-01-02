@@ -1,7 +1,8 @@
 // Writes the docs site in docs/ and the rule table in README.md. Run: npm run docs
 // The page text is in scripts/pages.ts. The rule list and the example report come from the code.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { analyze, rules } from '../src/engine/index.ts';
+import { diagramFiles } from './diagrams.ts';
 import { index, reference } from './pages.ts';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -9,7 +10,7 @@ const between = (text: string, name: string, body: string) =>
   text.replace(new RegExp(`<!-- ${name}:start -->[\\s\\S]*<!-- ${name}:end -->`), () => `<!-- ${name}:start -->\n${body}\n<!-- ${name}:end -->`);
 
 const GROUPS: [string, RegExp][] = [
-  ['Exits and crashes', /^(oom|exit|command|start|exec|dependency|crash)/],
+  ['Exits and crashes', /^(oom|exit|command|start-|exec|dependency|crash)/],
   ['Image pulls', /^image/],
   ['ConfigMaps and Secrets', /^(configmap|secret|config-key)/],
   ['Probes', /^(liveness|readiness|startup)/],
@@ -67,6 +68,7 @@ export function generated(): Record<string, string> {
   const report = analyze(readFileSync('samples/missing-secret-key.txt', 'utf8'));
   const example = `<pre><code>${esc(JSON.stringify(report, null, 2))}</code></pre>`;
   return {
+    ...diagramFiles(),
     'README.md': between(readFileSync('README.md', 'utf8'), 'rules', table).replace(/^- \d+ rules for the common failures/m, `- ${rules.length} rules for the common failures`),
     'docs/rules.html': rulesPage(),
     'docs/index.html': page('Overview', 'index.html', index(rules.length)),
@@ -74,4 +76,7 @@ export function generated(): Record<string, string> {
   };
 }
 
-if (import.meta.main) for (const [path, text] of Object.entries(generated())) writeFileSync(path, text);
+if (import.meta.main) {
+  mkdirSync('docs/diagrams', { recursive: true });
+  for (const [path, text] of Object.entries(generated())) writeFileSync(path, text);
+}

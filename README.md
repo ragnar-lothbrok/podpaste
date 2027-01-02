@@ -5,9 +5,9 @@ podpaste explains why a Kubernetes pod is failing, from `kubectl` output that yo
 It is for developers and operators who have the text but not the access, or not the time: output from a colleague, a ticket, a CI log, or a cluster you cannot reach from your laptop. It uses fixed rules, so the same text always gives the same answer, and nothing you paste leaves your machine.
 
 - **Try it:** [open the page](https://ragnar-lothbrok.github.io/podpaste/) and load a sample, or paste your own text.
-- **Use it now:** [Quick start](#quick-start) needs one downloaded file. [Run it locally](#run-it-locally) builds the page and the command from a clone.
-- **How it is built:** [Architecture and design](#architecture-and-design) has the diagrams, the data model and the design decisions.
 - **Docs:** [overview](https://ragnar-lothbrok.github.io/podpaste/docs/), [reference](https://ragnar-lothbrok.github.io/podpaste/docs/reference.html) for the command, the JSON report and the engine, and the [rule list](https://ragnar-lothbrok.github.io/podpaste/docs/rules.html). The same pages are in [`docs/`](docs).
+
+**Contents:** [Features](#features) · [How to use it](#how-to-use-it) · [Architecture and design](#architecture-and-design) · [Run it locally](#run-it-locally) · [Options and exit codes](#options-and-exit-codes) · [What an answer looks like](#what-an-answer-looks-like) · [Rules](#rules) · [Sharing a report](#sharing-a-report) · [Limits](#limits) · [Develop](#develop) · [Contributing](#contributing)
 
 ## Features
 
@@ -21,44 +21,102 @@ It is for developers and operators who have the text but not the access, or not 
 - Masks likely secrets, addresses, private hosts and registry names before you share a report.
 - Three ways to use it: a web page that keeps everything in the browser, a one-file command line tool, and a TypeScript module.
 
+## How to use it
+
+You need one thing: text that `kubectl` printed, from you or from someone else.
+
+### On the page
+
+![The page with a sample loaded: pasted text on the left, answers on the right](docs/images/page.png)
+
+1. Open [the page](https://ragnar-lothbrok.github.io/podpaste/). There is nothing to install and no sign-in.
+2. Paste the text into the box on the left, or use "Open files" or drag files onto it. You can put several outputs one after another, in any order. To see how it works first, pick a file under "Load a sample".
+3. Read the answers on the right. The most likely cause is at the top. Click a line number to jump to that line in your text.
+4. Run the command under "To confirm" before you change anything. Open "Possible fix" when you are sure. Anything that changes the cluster is marked.
+5. If you see "What to paste next", run those commands and paste their output below what you already have.
+6. To ask someone for help, press "Copy masked report", read the preview, and copy it.
+
+### On the command line
+
+You need Node.js 20 or newer. Download the tool, which is one file:
+
+```bash
+curl -fsSLO https://ragnar-lothbrok.github.io/podpaste/podpaste.mjs
+```
+
+Try it on a sample, with no cluster:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/ragnar-lothbrok/podpaste/main/samples/oom-killed.txt
+node podpaste.mjs oom-killed.txt
+```
+
+Then use it on a real pod:
+
+```bash
+kubectl describe pod my-pod | node podpaste.mjs
+```
+
+You can give it several things together, as files or in one pipe. More text gives better answers:
+
+```bash
+(kubectl describe pod my-pod; kubectl logs my-pod --previous) | node podpaste.mjs
+node podpaste.mjs describe.txt logs.txt pod.yaml
+```
+
+It is not on npm.
+
+#### A shorter command
+
+If you would rather type `podpaste`, add an alias from the folder that holds the file. Put the same line, with the full path, in your shell profile to keep it:
+
+```bash
+alias podpaste="node '$PWD/podpaste.mjs'"
+kubectl describe pod my-pod | podpaste
+```
+
+To install it for every user of the machine instead, which usually needs admin rights:
+
+```bash
+chmod +x podpaste.mjs
+sudo ln -s "$PWD/podpaste.mjs" /usr/local/bin/podpaste
+```
+
+Keep the `.mjs` ending on the file itself. Early releases of Node.js 20 cannot run it without that.
+
+### What to paste
+
+| What you see | What to paste |
+|---|---|
+| `CrashLoopBackOff` or many restarts | `kubectl describe pod my-pod` and `kubectl logs my-pod --previous` |
+| `ImagePullBackOff` or `ErrImagePull` | `kubectl describe pod my-pod`, while its events are still there |
+| `Pending` | `kubectl describe pod my-pod` |
+| `CreateContainerConfigError` or stuck in `ContainerCreating` | `kubectl describe pod my-pod`, or `kubectl get pod my-pod -o yaml` if the events are gone |
+| `Init:Error` or `Init:CrashLoopBackOff` | `kubectl describe pod my-pod` and `kubectl logs my-pod -c my-init-container --previous` |
+| A Deployment that does not finish | `kubectl describe deployment my-app`, and `kubectl describe pod` of one of its new pods |
+| No pod appears at all | `kubectl get events`, which shows what the ReplicaSet or Job ran into |
+| A Job that failed | `kubectl describe job my-job`, and `kubectl describe pod` of one of its pods |
+| A CronJob that starts nothing | `kubectl describe cronjob my-cronjob` |
+| Many things at once | `kubectl get pods` and `kubectl get events` of the namespace |
+
+Paste the `kubectl logs my-pod` line together with the log. That line tells podpaste which pod the log belongs to.
+
+### When there is no answer
+
+- **"No rule matched"** does not mean that the pod is fine. Paste more: the describe output and the log of the failed run help most.
+- **Only a clue, such as an exit code:** the cause is in the log or in the events, and "What to paste next" says which one is missing.
+- **The events are gone:** they usually expire after about an hour. Restarting the pod brings new ones, but it also removes the log of the failed run, so save that first.
+- **The answer looks wrong:** please open an issue with a masked sample.
+
 ## Architecture and design
 
 podpaste is one engine with two thin front ends. It has no server, no database and no account. Everything runs where you start it: in your browser tab or in your terminal.
 
 ### Architecture
 
-```mermaid
-flowchart TB
-  subgraph local["Your machine: the text and the report stay here"]
-    input["kubectl output: pasted, piped or given as files"]
-    subgraph tab["Browser tab"]
-      page["Web page"]
-      engineA["Engine, bundled into app.js"]
-    end
-    subgraph term["Terminal"]
-      cli["Command line tool"]
-      engineB["Engine, bundled into podpaste.mjs"]
-    end
-    report["Report: answers on the page, terminal text or JSON"]
-  end
-  subgraph gh["GitHub"]
-    repo["Repository"]
-    ci["GitHub Actions: type check, build, tests"]
-    site["GitHub Pages: static files only"]
-  end
-  cluster["Kubernetes cluster: never contacted"]
+![Your machine holds the browser tab and the terminal, each with its own copy of the engine. GitHub Pages only serves the files, once. The cluster is never contacted](docs/diagrams/architecture.svg)
 
-  input --> page
-  input --> cli
-  page --> engineA
-  cli --> engineB
-  engineA --> report
-  engineB --> report
-  repo --> ci
-  ci -->|"publishes the built files"| site
-  site -->|"page files, one download"| page
-  site -->|"podpaste.mjs, one download"| cli
-```
+Editable source: [`architecture.drawio`](docs/diagrams/architecture.drawio), which opens in draw.io.
 
 The only network traffic is the download of the files from GitHub Pages. After that nothing is sent anywhere: the page has no code that makes a request, and its content security policy sets `connect-src 'none'`, so the browser would block one. The command line tool only reads files or standard input and writes to standard output.
 
@@ -77,6 +135,12 @@ The only network traffic is the download of the files from GitHub Pages. After t
 | GitHub Actions | On every pull request and every push to `main`: type check, build, tests. On `main` it also publishes `_site` to GitHub Pages | `.github/workflows/ci.yml` |
 
 ### Main flows
+
+What happens to your text:
+
+![Your text is split and read, the rules run, the report is built and shown. Masking is a separate step that also reads the whole text](docs/diagrams/text-to-answer.svg)
+
+Editable source: [`text-to-answer.drawio`](docs/diagrams/text-to-answer.drawio), which opens in draw.io.
 
 Paste text into the page and get an answer:
 
@@ -125,138 +189,15 @@ sequenceDiagram
 
 ### Data model
 
-There is no database. These are the structures the engine works with. The parser fills the left side, the rules read it, and the report on the right side is what comes out. The types are in `src/engine/types.ts` and `src/engine/context.ts`.
+There is no database. These are the structures the engine works with. The parser fills the left side, the rules read a pod, and the report on the right side is what comes out. The types are in `src/engine/types.ts` and `src/engine/context.ts`.
 
-```mermaid
-classDiagram
-  class Input {
-    name
-    text
-  }
-  class Parsed {
-    lines
-    detected
-    pods
-  }
-  class Line {
-    source
-    n
-    text
-  }
-  class Detected {
-    kind
-    source
-    from
-    to
-    note
-  }
-  class Pod {
-    name
-    namespace
-    phase
-    reason
-    message
-    owner
-    tableStatus
-    tableReady
-    conditions
-  }
-  class Container {
-    name
-    init
-    image
-    ready
-    restarts
-    memoryLimit
-    probes
-  }
-  class StateInfo {
-    kind
-    reason
-    message
-    exitCode
-  }
-  class PodEvent {
-    type
-    reason
-    message
-    object
-    namespace
-    container
-    loose
-  }
-  class LogChunk {
-    span
-    container
-  }
-  class Rule {
-    id
-    title
-    about
-    docs
-    check(context)
-  }
-  class Report {
-    tool
-    version
-    pods
-    notes
-  }
-  class Finding {
-    rule
-    title
-    role
-    pod
-    namespace
-    container
-    object
-    explanation
-    confidence
-  }
-  class Evidence {
-    source
-    line
-    text
-  }
-  class Command {
-    run
-    why
-    changesCluster
-  }
-  class Fix {
-    kind
-    body
-    why
-    changesCluster
-  }
-  class DocLink {
-    label
-    url
-  }
+![The structures: Input becomes Parsed, which holds lines, detected parts and pods. Rules read a pod and give findings. The report holds the findings with their evidence, commands, fixes and links](docs/diagrams/data-model.svg)
 
-  Input --> Parsed : parse
-  Parsed *-- Line
-  Parsed *-- Detected
-  Parsed *-- Pod
-  Pod *-- Container
-  Pod *-- PodEvent
-  Pod *-- LogChunk
-  Container *-- StateInfo : state and lastState
-  Rule ..> Pod : reads through Context
-  Rule ..> Finding : each match becomes one
-  Report *-- Detected
-  Report *-- Finding : findings
-  Report *-- Command : askFor
-  Finding *-- Evidence
-  Finding *-- Command : next
-  Finding *-- Fix : fixes
-  Finding *-- DocLink : docs
-  Rule *-- DocLink
-```
+Editable source: [`data-model.drawio`](docs/diagrams/data-model.drawio), which opens in draw.io.
 
 - **Line numbers travel with the data.** Every value the parser reads keeps the lines it came from, as a span of two indexes into `lines`. A rule hands spans back, and the engine copies those input lines into `Evidence` unchanged.
-- **Other objects are kept as events.** A Job, CronJob or Deployment has no structure of its own. Its status lines, conditions and events become `PodEvent` entries with `object` set, for example `job/nightly-report`. A finding about one has `object` in place of `pod`.
-- **`pods` in the report** is a short list for the summary: name, namespace, status, whether the pod is healthy now, how many findings name it and the title of the first.
+- **Other objects are entries of their own.** A Job, CronJob, Deployment or ReplicaSet uses the same structure as a pod, with `object` set, for example `job/nightly-report`, its events, and its status lines in `settings`. So the problems of two objects are never mixed. A finding about one has `object` in place of `pod`.
+- **`ReportPod`** is one line of the summary: name, namespace, status, whether the pod is healthy now, how many findings name it and the title of the first.
 - **Where state is kept:** in memory only. The page holds your text in the text box and the last report in a variable. It uses no cookies, no local storage and nothing in the address. Reloading the page clears it. The command line tool keeps nothing between runs.
 - **What is read:** plain text. That is `kubectl describe` output, YAML and JSON objects, the events and pod tables, and log lines, in one paste or in several files.
 - **What is written:** the report, as text or as JSON, to the page or to standard output. No file is written. The JSON form is described by [`docs/report.schema.json`](docs/report.schema.json), and a test checks real reports against it.
@@ -279,54 +220,6 @@ classDiagram
 - **The page:** a current browser. Nothing to install.
 - **The command line tool:** Node.js 20 or newer. You do not need `kubectl` or cluster access on the machine that runs it.
 - **Working on the code:** Node.js 24 and npm.
-
-## Quick start
-
-Download the tool, which is one file:
-
-```bash
-curl -fsSLO https://ragnar-lothbrok.github.io/podpaste/podpaste.mjs
-```
-
-Try it on a sample, with no cluster:
-
-```bash
-curl -fsSLO https://raw.githubusercontent.com/ragnar-lothbrok/podpaste/main/samples/oom-killed.txt
-node podpaste.mjs oom-killed.txt
-```
-
-Then use it on a real pod:
-
-```bash
-kubectl describe pod my-pod | node podpaste.mjs
-```
-
-You can give it several things together, as files or in one pipe. More text gives better answers:
-
-```bash
-(kubectl describe pod my-pod; kubectl logs my-pod --previous) | node podpaste.mjs
-node podpaste.mjs describe.txt logs.txt pod.yaml
-```
-
-It is not on npm.
-
-### A shorter command
-
-If you would rather type `podpaste`, add an alias from the folder that holds the file. Put the same line, with the full path, in your shell profile to keep it:
-
-```bash
-alias podpaste="node '$PWD/podpaste.mjs'"
-kubectl describe pod my-pod | podpaste
-```
-
-To install it for every user of the machine instead, which usually needs admin rights:
-
-```bash
-chmod +x podpaste.mjs
-sudo ln -s "$PWD/podpaste.mjs" /usr/local/bin/podpaste
-```
-
-Keep the `.mjs` ending on the file itself. Early releases of Node.js 20 cannot run it without that.
 
 ## Run it locally
 
@@ -560,13 +453,13 @@ Masking works by pattern and **can miss things**. It keeps pod, container, names
 ## Limits
 
 - It only knows what you paste. Events usually expire after about an hour, so an old failure may have left no trace.
+- A log without its `kubectl logs my-pod` line is tied to a pod only when there is one pod to choose from, or one failing pod.
 - It explains failures of a pod, a Job, a CronJob and a Deployment rollout. It does not check Services, Ingress, DNS, autoscaling or whether the application gives right answers.
 - For a Job that gave up and for a stuck rollout it can only say that the pods failed. The reason is in the pods, so paste one of them too.
 - StatefulSets, DaemonSets and ReplicaSets are read for their events only.
 - Log rules look for common English error text of Python, Node.js, Java and Go programs. A log in another language, another runtime or an unusual format will not match.
 - Messages from storage, network and registry software differ between vendors. The rules cover common wording.
 - Windows containers are not covered.
-- Masking does not cover IPv6 addresses.
 - The rules can be wrong. Run the suggested check before you change anything.
 
 If podpaste gets something wrong, please open an issue with a masked sample.
@@ -605,9 +498,9 @@ Set up as in [Run it locally](#run-it-locally). The commands you will use:
 | `npm run build` | Builds the command line file into `dist/` and the site into `_site/` |
 | `npm test` | Runs every test. Run the build first, because some tests use the built files |
 | `npm run dev` | Builds, then serves the page at http://localhost:4378 and the docs at http://localhost:4378/docs/ |
-| `npm run docs` | Rewrites the docs pages and the rule table above from the code |
+| `npm run docs` | Rewrites the docs pages, the diagrams and the rule table above from the code |
 
-CI runs the first four on every pull request and every push to `main`.
+CI runs the first three on every pull request and every push to `main`. The page tests open the built page in headless Chrome. They are skipped when Chrome is not installed; set `CHROME_PATH` if it is in an unusual place.
 
 ### Project layout
 
@@ -619,8 +512,8 @@ CI runs the first four on every pull request and every push to `main`.
 | `src/web/` | The web page |
 | `test/` | Tests. `cases.ts` has a match and a near miss for every rule |
 | `samples/` | Invented sample input, used by the page and the tests |
-| `docs/` | The docs site, plain HTML. Generated by `npm run docs` |
-| `scripts/` | Build, docs and sample generators |
+| `docs/` | The docs site, plain HTML, and the diagrams in `docs/diagrams/`. Generated by `npm run docs` |
+| `scripts/` | Build, docs, diagram and sample generators |
 
 The engine can be used on its own:
 

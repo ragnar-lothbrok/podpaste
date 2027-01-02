@@ -34,7 +34,7 @@
     <tr><td><code>yaml</code>, <code>json</code></td><td><code>kubectl get pod -o yaml</code> or <code>-o json</code>, also lists and Event objects</td><td>The same, plus status messages that describe leaves out. Job, CronJob and Deployment objects are read for their settings and conditions. Other kinds are skipped and named.</td></tr>
     <tr><td><code>events</code></td><td><code>kubectl get events</code>, or the Events part of a describe</td><td>Reason, message and the pod, Job, CronJob or Deployment each event belongs to.</td></tr>
     <tr><td><code>pod table</code></td><td><code>kubectl get pods</code></td><td>The STATUS column.</td></tr>
-    <tr><td><code>logs</code></td><td>Anything else</td><td>Searched for connection errors and for common start-up errors of Python, Node.js, Java and Go programs. A pasted <code>kubectl logs ... -c name</code> line ties the log to that container.</td></tr>
+    <tr><td><code>logs</code></td><td>Anything else</td><td>Searched for connection errors and for common start-up errors of Python, Node.js, Java and Go programs. A pasted <code>kubectl logs my-pod -c name</code> line ties the log to that pod and container.</td></tr>
   </tbody>
 </table></div>
 <p>Several outputs can be pasted together in any order, with shell prompts and code fences in between. Terminal colours and Windows line ends are removed first.</p>
@@ -86,7 +86,7 @@ node podpaste.mjs [options] [file ...]</code></pre>
     <tr><td><code>title</code></td><td>string</td><td>One sentence that says what is wrong.</td></tr>
     <tr><td><code>role</code></td><td><code>cause</code> or <code>clue</code></td><td>A clue, such as a bare exit code, narrows things down but does not explain the failure alone.</td></tr>
     <tr><td><code>pod</code>, <code>namespace</code>, <code>container</code></td><td>string, optional</td><td>Where it applies, when the text says so.</td></tr>
-    <tr><td><code>object</code></td><td>string, optional</td><td>Set in place of <code>pod</code> when the finding is about a Job, CronJob or Deployment, for example <code>job/nightly-report</code>.</td></tr>
+    <tr><td><code>object</code></td><td>string, optional</td><td>Set in place of <code>pod</code> when the finding is about something other than a pod, such as a Job, a Deployment or a ReplicaSet, for example <code>job/nightly-report</code>.</td></tr>
     <tr><td><code>explanation</code></td><td>string</td><td>What it means and what usually causes it.</td></tr>
     <tr><td><code>confidence</code></td><td>object</td><td><code>level</code> is <code>high</code>, <code>medium</code> or <code>low</code>. <code>reason</code> says why.</td></tr>
     <tr><td><code>evidence</code></td><td>array</td><td>The input lines it rests on: <code>source</code>, <code>line</code> (counted from 1) and <code>text</code>, copied as it is.</td></tr>
@@ -186,6 +186,7 @@ console.log(renderText(maskReport(report, text)));</code></pre>
     <tr><td><code>renderText(report, paint?)</code></td><td>Returns the report as plain text. <code>paint</code> can add terminal colours.</td></tr>
     <tr><td><code>renderText(report, paint, { summaryOnly: true })</code></td><td>The same, with one line per pod and no details.</td></tr>
     <tr><td><code>podSummary(report)</code></td><td>Returns one row per named pod: pods with findings first, then pods that are not healthy and not explained, then healthy ones. The page and the text output both use it.</td></tr>
+    <tr><td><code>isAbout(finding, pod)</code></td><td>Says whether a finding belongs to an entry of <code>pods</code>. It compares the name and the namespace.</td></tr>
     <tr><td><code>SUMMARY_FROM</code></td><td>The number of pods, 4, from which the summary is shown without being asked for.</td></tr>
     <tr><td><code>Masker</code></td><td>The class behind <code>maskReport</code>. <code>new Masker(input).mask(text)</code> masks any text the same way.</td></tr>
     <tr><td><code>parse(inputs)</code></td><td>The first step alone: the lines, what was detected, and one object per pod.</td></tr>

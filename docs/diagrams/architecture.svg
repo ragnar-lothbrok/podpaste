@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 680" width="1120" height="680" role="img" aria-label="Architecture" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4b5a56"/></marker></defs>
+<rect width="1120" height="680" fill="#ffffff"/>
+<rect x="20" y="60" width="800" height="480" rx="8" fill="#f6f9f8" stroke="#a9b8b4"/>
+<text x="34" y="84" font-size="14" font-weight="bold" fill="#4b5a56">Your machine: the text and the report stay here</text>
+<rect x="245" y="105" width="360" height="180" rx="8" fill="#f6f9f8" stroke="#a9b8b4"/>
+<text x="259" y="129" font-size="14" font-weight="bold" fill="#4b5a56">Browser tab</text>
+<rect x="245" y="330" width="360" height="180" rx="8" fill="#f6f9f8" stroke="#a9b8b4"/>
+<text x="259" y="354" font-size="14" font-weight="bold" fill="#4b5a56">Terminal</text>
+<rect x="860" y="60" width="240" height="480" rx="8" fill="#f6f9f8" stroke="#a9b8b4"/>
+<text x="874" y="84" font-size="14" font-weight="bold" fill="#4b5a56">GitHub</text>
+<polyline points="205,283 225,283 225,202.5 265,202.5" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="205,327 225,327 225,427.5 265,427.5" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="410,202.5 440,202.5" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="410,427.5 440,427.5" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="585,202.5 625,202.5 625,283 645,283" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="585,427.5 625,427.5 625,327 645,327" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="980,180 980,250" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="980,345 980,415" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="880,462.5 840,462.5 840,30 388.3,30 388.3,150" fill="none" stroke="#4b5a56" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<polyline points="980,510 980,570 337.5,570 337.5,480" fill="none" stroke="#4b5a56" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<rect x="961.4" y="205" width="37.2" height="20" fill="#ffffff"/>
+<text x="980" y="219.5" font-size="13" text-anchor="middle" fill="#18211f">push</text>
+<rect x="944.4" y="370" width="71.19999999999999" height="20" fill="#ffffff"/>
+<text x="980" y="384.5" font-size="13" text-anchor="middle" fill="#18211f">publishes</text>
+<rect x="493.2" y="20" width="193.6" height="20" fill="#ffffff"/>
+<text x="590" y="34.5" font-size="13" text-anchor="middle" fill="#18211f">page files, downloaded once</text>
+<rect x="556.4" y="560" width="207.2" height="20" fill="#ffffff"/>
+<text x="660" y="574.5" font-size="13" text-anchor="middle" fill="#18211f">podpaste.mjs, downloaded once</text>
+<rect x="40" y="250" width="165" height="110" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="122.5" y="289" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">kubectl output</text>
+<text x="122.5" y="309" font-size="13" text-anchor="middle" fill="#4b5a56">pasted, piped</text>
+<text x="122.5" y="327" font-size="13" text-anchor="middle" fill="#4b5a56">or given as files</text>
+<rect x="265" y="150" width="145" height="105" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="337.5" y="186.5" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Web page</text>
+<text x="337.5" y="206.5" font-size="13" text-anchor="middle" fill="#4b5a56">text box</text>
+<text x="337.5" y="224.5" font-size="13" text-anchor="middle" fill="#4b5a56">and answers</text>
+<rect x="440" y="150" width="145" height="105" rx="6" fill="#d9ece8" stroke="#1f5f5b" stroke-width="1.5"/>
+<text x="512.5" y="186.5" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Engine</text>
+<text x="512.5" y="206.5" font-size="13" text-anchor="middle" fill="#4b5a56">bundled</text>
+<text x="512.5" y="224.5" font-size="13" text-anchor="middle" fill="#4b5a56">into app.js</text>
+<rect x="265" y="375" width="145" height="105" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="337.5" y="411.5" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Command</text>
+<text x="337.5" y="431.5" font-size="13" text-anchor="middle" fill="#4b5a56">files or</text>
+<text x="337.5" y="449.5" font-size="13" text-anchor="middle" fill="#4b5a56">standard input</text>
+<rect x="440" y="375" width="145" height="105" rx="6" fill="#d9ece8" stroke="#1f5f5b" stroke-width="1.5"/>
+<text x="512.5" y="411.5" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Engine</text>
+<text x="512.5" y="431.5" font-size="13" text-anchor="middle" fill="#4b5a56">bundled into</text>
+<text x="512.5" y="449.5" font-size="13" text-anchor="middle" fill="#4b5a56">podpaste.mjs</text>
+<rect x="645" y="250" width="155" height="110" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="722.5" y="289" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Report</text>
+<text x="722.5" y="309" font-size="13" text-anchor="middle" fill="#4b5a56">on the page, as</text>
+<text x="722.5" y="327" font-size="13" text-anchor="middle" fill="#4b5a56">text or as JSON</text>
+<rect x="880" y="105" width="200" height="75" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="980" y="135.5" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Repository</text>
+<text x="980" y="155.5" font-size="13" text-anchor="middle" fill="#4b5a56">source and samples</text>
+<rect x="880" y="250" width="200" height="95" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="980" y="281.5" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">GitHub Actions</text>
+<text x="980" y="301.5" font-size="13" text-anchor="middle" fill="#4b5a56">type check, build</text>
+<text x="980" y="319.5" font-size="13" text-anchor="middle" fill="#4b5a56">and tests</text>
+<rect x="880" y="415" width="200" height="95" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="980" y="446.5" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">GitHub Pages</text>
+<text x="980" y="466.5" font-size="13" text-anchor="middle" fill="#4b5a56">static files only,</text>
+<text x="980" y="484.5" font-size="13" text-anchor="middle" fill="#4b5a56">no server code</text>
+<rect x="40" y="600" width="365" height="60" rx="6" fill="#f3f3f3" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="222.5" y="623" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Kubernetes cluster</text>
+<text x="222.5" y="643" font-size="13" text-anchor="middle" fill="#4b5a56">never contacted</text>
+</svg>

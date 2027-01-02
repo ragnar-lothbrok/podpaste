@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 720" width="1240" height="720" role="img" aria-label="Data model" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4b5a56"/></marker></defs>
+<rect width="1240" height="720" fill="#ffffff"/>
+<polyline points="132.5,106 132.5,160" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="132.5,254 132.5,310" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="50,207 25,207 25,515 50,515" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="215,207 290,207" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="382.5,322 382.5,370" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="290,292.8 260,292.8 260,628 290,628" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="475,103 550,103" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="637.5,232 637.5,290" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="550,535 512,535 512,278.2 475,278.2" fill="none" stroke="#4b5a56" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<polyline points="725,535 762,535 762,387 800,387" fill="none" stroke="#4b5a56" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<polyline points="892.5,196 892.5,250" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="985,113 1055,113" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="985,387 1020,387 1020,272 1055,272" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="985,387 1020,387 1020,392 1055,392" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="985,387 1020,387 1020,521 1055,521" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<polyline points="985,387 1020,387 1020,643 1055,643" fill="none" stroke="#4b5a56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="110.5" y="121" width="44" height="20" fill="#ffffff"/>
+<text x="132.5" y="135.5" font-size="13" text-anchor="middle" fill="#18211f">parse</text>
+<rect x="490" y="410" width="44" height="20" fill="#ffffff"/>
+<text x="512" y="424.5" font-size="13" text-anchor="middle" fill="#18211f">reads</text>
+<rect x="740" y="450" width="44" height="20" fill="#ffffff"/>
+<text x="762" y="464.5" font-size="13" text-anchor="middle" fill="#18211f">gives</text>
+<rect x="50" y="30" width="165" height="76" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="132.5" y="52" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Input</text>
+<line x1="50" y1="62" x2="215" y2="62" stroke="#5d6f6b"/>
+<text x="62" y="78" font-size="13" fill="#18211f">name</text>
+<text x="62" y="96" font-size="13" fill="#18211f">text</text>
+<rect x="50" y="160" width="165" height="94" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="132.5" y="182" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Parsed</text>
+<line x1="50" y1="192" x2="215" y2="192" stroke="#5d6f6b"/>
+<text x="62" y="208" font-size="13" fill="#18211f">lines</text>
+<text x="62" y="226" font-size="13" fill="#18211f">detected</text>
+<text x="62" y="244" font-size="13" fill="#18211f">pods</text>
+<rect x="50" y="310" width="165" height="94" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="132.5" y="332" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Line</text>
+<line x1="50" y1="342" x2="215" y2="342" stroke="#5d6f6b"/>
+<text x="62" y="358" font-size="13" fill="#18211f">source</text>
+<text x="62" y="376" font-size="13" fill="#18211f">n</text>
+<text x="62" y="394" font-size="13" fill="#18211f">text</text>
+<rect x="50" y="450" width="165" height="130" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="132.5" y="472" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Detected</text>
+<line x1="50" y1="482" x2="215" y2="482" stroke="#5d6f6b"/>
+<text x="62" y="498" font-size="13" fill="#18211f">kind</text>
+<text x="62" y="516" font-size="13" fill="#18211f">source</text>
+<text x="62" y="534" font-size="13" fill="#18211f">from</text>
+<text x="62" y="552" font-size="13" fill="#18211f">to</text>
+<text x="62" y="570" font-size="13" fill="#18211f">note</text>
+<rect x="290" y="30" width="185" height="292" rx="6" fill="#d9ece8" stroke="#1f5f5b" stroke-width="1.5"/>
+<text x="382.5" y="52" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Pod</text>
+<line x1="290" y1="62" x2="475" y2="62" stroke="#1f5f5b"/>
+<text x="302" y="78" font-size="13" fill="#18211f">name</text>
+<text x="302" y="96" font-size="13" fill="#18211f">object</text>
+<text x="302" y="114" font-size="13" fill="#18211f">settings</text>
+<text x="302" y="132" font-size="13" fill="#18211f">namespace</text>
+<text x="302" y="150" font-size="13" fill="#18211f">phase</text>
+<text x="302" y="168" font-size="13" fill="#18211f">reason</text>
+<text x="302" y="186" font-size="13" fill="#18211f">message</text>
+<text x="302" y="204" font-size="13" fill="#18211f">owner</text>
+<text x="302" y="222" font-size="13" fill="#18211f">tableStatus</text>
+<text x="302" y="240" font-size="13" fill="#18211f">tableReady</text>
+<text x="302" y="258" font-size="13" fill="#18211f">conditions</text>
+<text x="302" y="276" font-size="13" fill="#18211f">containers</text>
+<text x="302" y="294" font-size="13" fill="#18211f">events</text>
+<text x="302" y="312" font-size="13" fill="#18211f">logs</text>
+<rect x="290" y="370" width="185" height="166" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="382.5" y="392" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">PodEvent</text>
+<line x1="290" y1="402" x2="475" y2="402" stroke="#5d6f6b"/>
+<text x="302" y="418" font-size="13" fill="#18211f">type</text>
+<text x="302" y="436" font-size="13" fill="#18211f">reason</text>
+<text x="302" y="454" font-size="13" fill="#18211f">message</text>
+<text x="302" y="472" font-size="13" fill="#18211f">object</text>
+<text x="302" y="490" font-size="13" fill="#18211f">namespace</text>
+<text x="302" y="508" font-size="13" fill="#18211f">container</text>
+<text x="302" y="526" font-size="13" fill="#18211f">loose</text>
+<rect x="290" y="590" width="185" height="76" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="382.5" y="612" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">LogChunk</text>
+<line x1="290" y1="622" x2="475" y2="622" stroke="#5d6f6b"/>
+<text x="302" y="638" font-size="13" fill="#18211f">span</text>
+<text x="302" y="656" font-size="13" fill="#18211f">container</text>
+<rect x="550" y="30" width="175" height="202" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="637.5" y="52" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Container</text>
+<line x1="550" y1="62" x2="725" y2="62" stroke="#5d6f6b"/>
+<text x="562" y="78" font-size="13" fill="#18211f">name</text>
+<text x="562" y="96" font-size="13" fill="#18211f">init</text>
+<text x="562" y="114" font-size="13" fill="#18211f">image</text>
+<text x="562" y="132" font-size="13" fill="#18211f">state</text>
+<text x="562" y="150" font-size="13" fill="#18211f">lastState</text>
+<text x="562" y="168" font-size="13" fill="#18211f">ready</text>
+<text x="562" y="186" font-size="13" fill="#18211f">restarts</text>
+<text x="562" y="204" font-size="13" fill="#18211f">memoryLimit</text>
+<text x="562" y="222" font-size="13" fill="#18211f">probes</text>
+<rect x="550" y="290" width="175" height="112" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="637.5" y="312" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">StateInfo</text>
+<line x1="550" y1="322" x2="725" y2="322" stroke="#5d6f6b"/>
+<text x="562" y="338" font-size="13" fill="#18211f">kind</text>
+<text x="562" y="356" font-size="13" fill="#18211f">reason</text>
+<text x="562" y="374" font-size="13" fill="#18211f">message</text>
+<text x="562" y="392" font-size="13" fill="#18211f">exitCode</text>
+<rect x="550" y="470" width="175" height="130" rx="6" fill="#d9ece8" stroke="#1f5f5b" stroke-width="1.5"/>
+<text x="637.5" y="492" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Rule</text>
+<line x1="550" y1="502" x2="725" y2="502" stroke="#1f5f5b"/>
+<text x="562" y="518" font-size="13" fill="#18211f">id</text>
+<text x="562" y="536" font-size="13" fill="#18211f">title</text>
+<text x="562" y="554" font-size="13" fill="#18211f">about</text>
+<text x="562" y="572" font-size="13" fill="#18211f">docs</text>
+<text x="562" y="590" font-size="13" fill="#18211f">check</text>
+<rect x="800" y="30" width="185" height="166" rx="6" fill="#d9ece8" stroke="#1f5f5b" stroke-width="1.5"/>
+<text x="892.5" y="52" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Report</text>
+<line x1="800" y1="62" x2="985" y2="62" stroke="#1f5f5b"/>
+<text x="812" y="78" font-size="13" fill="#18211f">tool</text>
+<text x="812" y="96" font-size="13" fill="#18211f">version</text>
+<text x="812" y="114" font-size="13" fill="#18211f">detected</text>
+<text x="812" y="132" font-size="13" fill="#18211f">pods</text>
+<text x="812" y="150" font-size="13" fill="#18211f">findings</text>
+<text x="812" y="168" font-size="13" fill="#18211f">askFor</text>
+<text x="812" y="186" font-size="13" fill="#18211f">notes</text>
+<rect x="800" y="250" width="185" height="274" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="892.5" y="272" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Finding</text>
+<line x1="800" y1="282" x2="985" y2="282" stroke="#5d6f6b"/>
+<text x="812" y="298" font-size="13" fill="#18211f">rule</text>
+<text x="812" y="316" font-size="13" fill="#18211f">title</text>
+<text x="812" y="334" font-size="13" fill="#18211f">role</text>
+<text x="812" y="352" font-size="13" fill="#18211f">pod</text>
+<text x="812" y="370" font-size="13" fill="#18211f">namespace</text>
+<text x="812" y="388" font-size="13" fill="#18211f">container</text>
+<text x="812" y="406" font-size="13" fill="#18211f">object</text>
+<text x="812" y="424" font-size="13" fill="#18211f">explanation</text>
+<text x="812" y="442" font-size="13" fill="#18211f">confidence</text>
+<text x="812" y="460" font-size="13" fill="#18211f">evidence</text>
+<text x="812" y="478" font-size="13" fill="#18211f">next</text>
+<text x="812" y="496" font-size="13" fill="#18211f">fixes</text>
+<text x="812" y="514" font-size="13" fill="#18211f">docs</text>
+<rect x="1055" y="30" width="165" height="148" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="1137.5" y="52" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">ReportPod</text>
+<line x1="1055" y1="62" x2="1220" y2="62" stroke="#5d6f6b"/>
+<text x="1067" y="78" font-size="13" fill="#18211f">name</text>
+<text x="1067" y="96" font-size="13" fill="#18211f">namespace</text>
+<text x="1067" y="114" font-size="13" fill="#18211f">status</text>
+<text x="1067" y="132" font-size="13" fill="#18211f">healthyNow</text>
+<text x="1067" y="150" font-size="13" fill="#18211f">findings</text>
+<text x="1067" y="168" font-size="13" fill="#18211f">top</text>
+<rect x="1055" y="225" width="165" height="94" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="1137.5" y="247" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Evidence</text>
+<line x1="1055" y1="257" x2="1220" y2="257" stroke="#5d6f6b"/>
+<text x="1067" y="273" font-size="13" fill="#18211f">source</text>
+<text x="1067" y="291" font-size="13" fill="#18211f">line</text>
+<text x="1067" y="309" font-size="13" fill="#18211f">text</text>
+<rect x="1055" y="345" width="165" height="94" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="1137.5" y="367" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Command</text>
+<line x1="1055" y1="377" x2="1220" y2="377" stroke="#5d6f6b"/>
+<text x="1067" y="393" font-size="13" fill="#18211f">run</text>
+<text x="1067" y="411" font-size="13" fill="#18211f">why</text>
+<text x="1067" y="429" font-size="13" fill="#18211f">changesCluster</text>
+<rect x="1055" y="465" width="165" height="112" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="1137.5" y="487" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">Fix</text>
+<line x1="1055" y1="497" x2="1220" y2="497" stroke="#5d6f6b"/>
+<text x="1067" y="513" font-size="13" fill="#18211f">kind</text>
+<text x="1067" y="531" font-size="13" fill="#18211f">body</text>
+<text x="1067" y="549" font-size="13" fill="#18211f">why</text>
+<text x="1067" y="567" font-size="13" fill="#18211f">changesCluster</text>
+<rect x="1055" y="605" width="165" height="76" rx="6" fill="#ffffff" stroke="#5d6f6b" stroke-width="1.5"/>
+<text x="1137.5" y="627" font-size="15" font-weight="bold" text-anchor="middle" fill="#18211f">DocLink</text>
+<line x1="1055" y1="637" x2="1220" y2="637" stroke="#5d6f6b"/>
+<text x="1067" y="653" font-size="13" fill="#18211f">label</text>
+<text x="1067" y="671" font-size="13" fill="#18211f">url</text>
+</svg>

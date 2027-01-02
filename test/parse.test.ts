@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyze, Masker, parse } from '../src/engine/index.ts';
+import { analyze, Masker, parse, renderText } from '../src/engine/index.ts';
 import { EVENTS_113, EVENTS_NEW, POD_JSON, POD_YAML } from './fixtures.ts';
-import { crashed, describeJob, describePod, normal, ready, warn } from './helpers.ts';
+import { crashed, describeCronJob, describeJob, describePod, normal, ready, warn } from './helpers.ts';
 
 const ids = (t: string) => analyze(t).findings.map((f) => f.rule);
 const kinds = (t: string) => analyze(t).detected.map((d) => d.kind);
@@ -196,4 +196,58 @@ test('the log, Job and rollout patterns stay fast on hostile input', () => {
   const start = Date.now();
   for (const t of texts) analyze(t);
   assert.ok(Date.now() - start < 3000, `took ${Date.now() - start} ms`);
+});
+
+const TWO = (kind: string, a: string, b: string) => `NAMESPACE   LAST SEEN   TYPE      REASON         OBJECT              MESSAGE
+shop        2m          Warning   Failed         ${`${kind}/${a}`.padEnd(19)} Error creating: pods "x" is forbidden: exceeded quota: team, requested: cpu=1
+jobs        2m          Warning   Failed         ${`${kind}/${b}`.padEnd(19)} Error creating: pods "y" is forbidden: exceeded quota: batch, requested: cpu=1`;
+
+test('two objects with the same problem each get an answer that names them', () => {
+  assert.deepEqual(analyze(TWO('replicaset', 'api-1', 'load-1')).findings.map((f) => [f.rule, f.object, f.namespace, f.pod]),
+    [['quota-exceeded', 'replicaset/api-1', 'shop', undefined], ['quota-exceeded', 'replicaset/load-1', 'jobs', undefined]]);
+});
+
+test('objects and pods with the same name in two namespaces are kept apart', () => {
+  assert.deepEqual(analyze(TWO('replicaset', 'api-1', 'api-1')).findings.map((f) => f.namespace), ['shop', 'jobs']);
+  const r = analyze(TWO('pod', 'web-0', 'web-0'));
+  assert.deepEqual(r.pods.map((p) => [p.name, p.namespace, p.findings]), [['web-0', 'shop', 1], ['web-0', 'jobs', 1]]);
+  assert.match(renderText(r, undefined, { summaryOnly: true }), /shop\/web-0 [\s\S]*jobs\/web-0 /);
+});
+
+const pair = [describePod({ name: 'a-1', containers: [crashed(1)] }), describePod({ name: 'b-1', containers: [crashed(1)] })].join('\n');
+for (const [name, command] of Object.entries({ plain: 'kubectl logs b-1 -n shop --previous', 'flags first': '$ kubectl -n shop logs --tail 50 -c app b-1', 'pod/ form': 'kubectl logs pod/b-1 app --namespace=shop | tail -5' })) {
+  test(`a log goes to the pod its kubectl line names, also among several pods: ${name}`, () => {
+    const f = analyze(`${pair}\n${command}\nModuleNotFoundError: No module named 'x'`).findings.filter((x) => x.rule === 'log-code-missing');
+    assert.deepEqual(f.map((x) => [x.pod, x.container]), [['b-1', 'app']]);
+  });
+}
+
+test('a log of a pod that was not pasted is not blamed on another pod', () => {
+  const r = analyze(`${describePod({ name: 'a-1', containers: [crashed(1)] })}\nkubectl logs c-9 -n shop\nModuleNotFoundError: No module named 'x'`);
+  assert.equal(r.findings.find((f) => f.rule === 'log-code-missing')!.pod, 'c-9');
+});
+
+test('a log of a deployment or a selector names no pod, so the only failing pod gets it', () => {
+  for (const c of ['kubectl logs deployment/a -n shop', 'kubectl logs -l app=a -n shop']) {
+    assert.equal(analyze(`${describePod({ name: 'a-1', containers: [crashed(1)] })}\n${c}\nModuleNotFoundError: No module named 'x'`).findings.find((f) => f.rule === 'log-code-missing')!.pod, 'a-1', c);
+  }
+});
+
+test('the settings of a CronJob are not searched as if they were events', () => {
+  const r = analyze(describeCronJob({ schedule: '0/5 nodes are available: 5 Insufficient cpu' }));
+  assert.deepEqual(r.findings, []);
+});
+
+test('thousands of events for different objects stay fast', () => {
+  const rows = Array.from({ length: 20_000 }, (_, i) => `shop        2m          Warning   BackOff        pod/web-${i}   Back-off restarting failed container`);
+  const start = process.cpuUsage(); // Processor time, so that a busy machine does not matter.
+  assert.equal(analyze(`NAMESPACE   LAST SEEN   TYPE      REASON         OBJECT      MESSAGE\n${rows.join('\n')}`).pods.length, 20_000);
+  const took = process.cpuUsage(start).user / 1000;
+  assert.ok(took < 8000, `took ${took} ms`);
+});
+
+test('an events row that is wider than its header keeps its full name and namespace', () => {
+  const head = 'NAMESPACE   LAST SEEN   TYPE      REASON   OBJECT      MESSAGE';
+  const row = (pod: string) => `shop        2m          Warning   Failed   pod/${pod}   Error: secret "db" not found`;
+  assert.deepEqual(analyze([head, row('web-0'), row('web-0-longer-1'), row('web-0-longer-2')].join('\n')).pods.map((p) => [p.namespace, p.name]), [['shop', 'web-0'], ['shop', 'web-0-longer-1'], ['shop', 'web-0-longer-2']]);
 });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { crashed, describeDeployment, describeJob, describePod, ready, waiting, warn } from './helpers.ts';
@@ -100,4 +100,24 @@ test('--fail-on-cause does not fail on clues, low confidence, healthy pods or no
   assert.equal(cli(['--fail-on-cause'], describePod({ status: 'Pending', containers: [waiting('CreateContainerConfigError')], events: [warn('Failed', 'Error: secret "db-login" not found')] })).status, 3, 'a cause on a pod that is not running');
   assert.equal(cli(['--fail-on-cause'], describeJob({ deadline: 60, events: [warn('DeadlineExceeded', 'Job was active longer than specified deadline', 'job-controller')] })).status, 3, 'a cause on a Job');
   assert.equal(cli(['--fail-on-cause'], '').status, 2, 'nothing to read is still 2');
+});
+
+test('input that arrives slowly and in pieces is read to the end', async () => {
+  const text = `${readFileSync('samples/oom-killed.txt', 'utf8')}\n# caf\u00e9`;
+  const child = spawn(process.execPath, ['src/cli.ts', '--json']);
+  let out = '';
+  let err = '';
+  const done = new Promise((r) => child.on('close', r));
+  child.stdin.on('error', () => {}); // It stopped early. The checks below say why.
+  child.stdout.on('data', (d) => { out += d; });
+  child.stderr.on('data', (d) => { err += d; });
+  for (const part of [text.slice(0, 300), text.slice(300)]) {
+    await new Promise((r) => setTimeout(r, 1500));
+    child.stdin.write(part);
+  }
+  child.stdin.end();
+  const status = await done;
+  assert.equal(err, '');
+  assert.equal(status, 0);
+  assert.equal(JSON.parse(out).findings[0].rule, 'oom-killed');
 });

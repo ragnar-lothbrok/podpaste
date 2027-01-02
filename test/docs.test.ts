@@ -124,3 +124,30 @@ test('"Run it locally" has the same commands in the README and on the docs page'
   assert.match(read('README.md').slice(0, 1200), /\(#run-it-locally\)/);
   assert.match(read('docs/index.html'), /href="index\.html#run-locally"/);
 });
+
+test('the data model diagram shows types and fields that exist, and every box has a place for its arrows', async () => {
+  const { dataModel, diagrams } = await import('../scripts/diagrams.ts');
+  const source = read('src/engine/types.ts') + read('src/engine/context.ts');
+  for (const b of dataModel.boxes) {
+    const body = new RegExp(`export interface ${b.title} \\{([\\s\\S]*?)\\}\\n\\n|export interface ${b.title} \\{([\\s\\S]*?)\\n\\}`).exec(`${source}\n\n`);
+    assert.ok(body, `no type ${b.title}`);
+    for (const f of b.lines!) assert.match(body[1] ?? body[2], new RegExp(`\\b${f}\\??\\s*[:(]`), `${b.title}.${f}`);
+  }
+  for (const [name, d] of Object.entries(diagrams)) {
+    const ids = d.boxes.map((b) => b.id);
+    assert.equal(new Set(ids).size, ids.length, name);
+    for (const e of d.edges) assert.ok(ids.includes(e.from[0]) && ids.includes(e.to[0]), `${name}: ${e.from[0]} to ${e.to[0]}`);
+  }
+});
+
+test('links and pictures in the README and CONTRIBUTING resolve', () => {
+  for (const file of ['README.md', 'CONTRIBUTING.md']) {
+    const text = read(file).replace(/```[\s\S]*?```/g, '');
+    const anchors = [...text.matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s/g, '-'));
+    for (const [, href] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+      if (/^https?:/.test(href)) continue;
+      if (href.startsWith('#')) assert.ok(anchors.includes(href.slice(1)), `${file}: ${href}`);
+      else assert.ok(existsSync(href.split('#')[0]), `${file}: ${href}`);
+    }
+  }
+});
