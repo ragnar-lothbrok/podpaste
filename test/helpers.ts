@@ -173,3 +173,63 @@ export function describeDeployment(o: { available?: boolean; progressing?: 'done
     '',
   ].join('\n');
 }
+
+/** `kubectl describe` of a Service, claim, autoscaler, Ingress, node and set. Layout follows kubectl v1.31. */
+export const describeService = (o: { type?: string; selector?: string; endpoints?: string; ingress?: string; events?: string[] } = {}): string => [
+  'Name:                     web', 'Namespace:                shop', 'Labels:                   app=web', 'Annotations:              <none>',
+  `Selector:                 ${o.selector ?? 'app=web,tier=front'}`, `Type:                     ${o.type ?? 'ClusterIP'}`,
+  'IP Family Policy:         SingleStack', 'IP Families:              IPv4', 'IP:                       10.96.12.4', 'IPs:                      10.96.12.4',
+  ...(o.ingress ? [`LoadBalancer Ingress:     ${o.ingress}`] : []),
+  'Port:                     http  80/TCP', 'TargetPort:               8080/TCP', `Endpoints:                ${o.endpoints ?? '10.244.1.23:8080'}`,
+  'Session Affinity:         None', 'Internal Traffic Policy:  Cluster', ...eventTable(o.events), '',
+].join('\n');
+
+export const describeClaim = (o: { status?: string; storageClass?: string; events?: string[] } = {}): string => [
+  'Name:          data-db-0', 'Namespace:     shop', `StorageClass:  ${o.storageClass ?? 'fast'}`, `Status:        ${o.status ?? 'Pending'}`, 'Volume:        ', 'Labels:        app=db',
+  'Annotations:   <none>', 'Finalizers:    [kubernetes.io/pvc-protection]', 'Capacity:      ', 'Access Modes:  ', 'VolumeMode:    Filesystem', 'Used By:       db-0', ...eventTable(o.events), '',
+].join('\n');
+
+export const describeAutoscaler = (o: { current?: string; active?: string; limited?: string; events?: string[] } = {}): string => [
+  'Name:                                                  web', 'Namespace:                                             shop', 'Labels:                                                <none>',
+  'Annotations:                                           <none>', 'CreationTimestamp:                                     Tue, 08 Dec 2026 09:00:00 +0000',
+  'Reference:                                             Deployment/web', 'Metrics:                                               ( current / target )',
+  `  resource cpu on pods  (as a percentage of request):  ${o.current ?? '41% (82m)'} / 70%`,
+  'Min replicas:                                          2', 'Max replicas:                                          10', 'Deployment pods:                                       2 current / 2 desired',
+  'Conditions:', '  Type            Status  Reason            Message', '  ----            ------  ------            -------',
+  '  AbleToScale     True    ReadyForNewScale  recommended size matches current size',
+  `  ScalingActive   ${o.active ?? 'True    ValidMetricFound  the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)'}`,
+  `  ScalingLimited  ${o.limited ?? 'False   DesiredWithinRange  the desired count is within the acceptable range'}`, ...eventTable(o.events), '',
+].join('\n');
+
+export const describeIngress = (backend: string, fallback = '<default>'): string => [
+  'Name:             web', 'Labels:           app=web', '                  team=shop', 'Namespace:        shop', 'Address:          203.0.113.8', 'Ingress Class:    nginx', `Default backend:  ${fallback}`,
+  'Rules:', '  Host              Path  Backends', '  ----              ----  --------', '  shop.example.com  ', `                    /      ${backend}`, '                    /help  help:80 (10.244.2.7:8080)',
+  'Annotations:        <none>', 'Events:             <none>', '',
+].join('\n');
+
+export const describeNode = (o: { ready?: string; disk?: string; cordoned?: boolean } = {}): string => {
+  const at = 'Tue, 08 Dec 2026 10:01:12 +0000   Tue, 08 Dec 2026 10:03:55 +0000';
+  return [
+    'Name:               node-b', 'Roles:              <none>', 'Labels:             kubernetes.io/os=linux', 'CreationTimestamp:  Tue, 01 Dec 2026 09:00:00 +0000',
+    `Taints:             ${o.cordoned ? 'node.kubernetes.io/unschedulable:NoSchedule' : '<none>'}`, `Unschedulable:      ${o.cordoned ?? false}`, 'Conditions:',
+    '  Type             Status    LastHeartbeatTime                 LastTransitionTime                Reason                       Message',
+    '  ----             ------    -----------------                 ------------------                ------                       -------',
+    `  MemoryPressure   False     ${at}   KubeletHasSufficientMemory   kubelet has sufficient memory available`,
+    `  DiskPressure     ${o.disk ? 'True ' : 'False'}     ${at}   ${o.disk ?? 'KubeletHasNoDiskPressure     kubelet has no disk pressure'}`,
+    `  Ready            ${o.ready?.startsWith('NodeStatus') ? 'Unknown' : o.ready ? 'False  ' : 'True   '}   ${at}   ${o.ready ?? 'KubeletReady                 kubelet is posting ready status'}`,
+    'Addresses:', '  InternalIP:  10.0.4.18', 'Non-terminated Pods:          (1 in total)', '  Namespace    Name                 CPU Requests  CPU Limits  Memory Requests  Memory Limits  Age',
+    '  ---------    ----                 ------------  ----------  ---------------  -------------  ---', '  shop         api-6d5f9c7b8-m2xkq  100m (5%)     0 (0%)      128Mi (1%)       256Mi (3%)     3d',
+    'Events:              <none>', '',
+  ].join('\n');
+};
+
+export const describeStatefulSet = (running: number, events?: string[]): string => [
+  'Name:               db', 'Namespace:          shop', 'CreationTimestamp:  Tue, 08 Dec 2026 09:00:00 +0000', 'Selector:           app=db', 'Labels:             app=db', 'Annotations:        <none>',
+  `Replicas:           3 desired | ${running} total`, 'Update Strategy:    RollingUpdate', '  Partition:        0', `Pods Status:        ${running} Running / 1 Waiting / 0 Succeeded / 0 Failed`, ...template('db'), ...eventTable(events), '',
+].join('\n');
+
+export const describeDaemonSet = (available: number): string => [
+  'Name:           agent', 'Namespace:      shop', 'Selector:       app=agent', 'Node-Selector:  <none>', 'Labels:         app=agent', 'Annotations:    deprecated.daemonset.template.generation: 2',
+  'Desired Number of Nodes Scheduled: 3', 'Current Number of Nodes Scheduled: 3', 'Number of Nodes Scheduled with Up-to-date Pods: 3', `Number of Nodes Scheduled with Available Pods: ${available}`, 'Number of Nodes Misscheduled: 0',
+  'Pods Status:  3 Running / 0 Waiting / 0 Succeeded / 0 Failed', ...template('agent'), ...eventTable(), '',
+].join('\n');

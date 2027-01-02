@@ -1,4 +1,4 @@
-import type { Report } from './types.ts';
+import type { Finding, Related, Report } from './types.ts';
 
 const pad = (text: string, by: number) => text.split('\n').map((l) => ' '.repeat(by) + l).join('\n');
 
@@ -6,6 +6,9 @@ export interface Paint { bold(s: string): string; dim(s: string): string; warn(s
 const plain: Paint = { bold: (s) => s, dim: (s) => s, warn: (s) => s };
 
 export const CHANGES = 'CHANGES THE CLUSTER';
+
+/** What a finding is about, for example "pod web-1, container app". */
+export const place = (f: Related & { container?: string }) => [f.object, f.pod && `pod ${f.pod}`, f.container && `container ${f.container}`].filter(Boolean).join(', ');
 
 /** One line of the pod summary. */
 export interface SummaryRow { name: string; label: string; namespace?: string; status?: string; state: 'finding' | 'unexplained' | 'healthy'; top?: string; findings: number }
@@ -58,9 +61,9 @@ export function renderText(r: Report, paint: Paint = plain, opts: { summaryOnly?
   if (!r.findings.length) out.push(paint.bold('No rule matched.'), '');
   r.findings.forEach((f, i) => {
     out.push(paint.bold(`${i + 1}. ${f.title}`));
-    const where = [f.object, f.pod && `pod ${f.pod}`, f.container && `container ${f.container}`].filter(Boolean).join(', ');
+    const where = place(f);
     if (where) out.push(`   ${where}`);
-    out.push(`   ${f.role === 'cause' ? 'Likely cause' : 'Clue, not a full answer'}. Confidence: ${f.confidence.level}. ${f.confidence.reason}`, '', pad(f.explanation, 3), '', '   Evidence:');
+    out.push(`   ${f.role === 'cause' ? 'Likely cause' : 'Clue, not a full answer'}. Confidence: ${f.confidence.level}. ${f.confidence.reason}`, '', pad(f.explanation, 3), '', ...(f.explainedBy ? ['   Explained by:', ...f.explainedBy.map((x) => `   - ${place(x)}: ${x.title}`), ''] : []), '   Evidence:');
     for (const e of f.evidence) out.push(`   ${paint.dim(`${many ? `${e.source}:` : 'line '}${e.line} |`)} ${e.text}`);
     if (f.next.length) {
       out.push('', '   To confirm:');
@@ -81,5 +84,39 @@ export function renderText(r: Report, paint: Paint = plain, opts: { summaryOnly?
     out.push('');
   }
   for (const n of r.notes) out.push(`Note: ${n}`);
+  return `${out.join('\n').trimEnd()}\n`;
+}
+
+/** Angle brackets would be read as HTML, and the other characters as formatting. */
+const plainMd = (text: string) => text.replace(/[\\`*_<[\]|]/g, '\\$&');
+/** The fence is always longer than any run of backticks inside, so pasted text cannot end the block. */
+function fenced(body: string, kind = ''): string {
+  const fence = '`'.repeat(Math.max(3, ...[...body.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  return `${fence}${kind}\n${body}\n${fence}`;
+}
+
+/** The report as Markdown, for a ticket or a pull request. */
+export function renderMarkdown(r: Report): string {
+  const out: string[] = [`# ${r.tool}: ${r.findings[0] ? `why ${plainMd(r.findings[0].object ?? (r.findings[0].pod ? `pod ${r.findings[0].pod}` : 'this pod'))} is failing` : 'no rule matched'}`, ''];
+  const many = new Set(r.detected.map((d) => d.source)).size > 1;
+  const cell = (text = '') => plainMd(text).replace(/\s+/g, ' ');
+  if (r.pods.length >= SUMMARY_FROM) {
+    const rows = podSummary(r);
+    out.push('| Pod | Status | First finding |', '|---|---|---|', ...rows.filter((x) => x.state !== 'healthy').map((x) => `| ${cell(x.label)} | ${cell(x.status)} | ${x.top ? cell(x.top) : 'no rule matched'} |`), '');
+    const healthy = rows.filter((x) => x.state === 'healthy').length;
+    if (healthy) out.push(`Healthy: ${healthy} of ${rows.length}.`, '');
+  }
+  r.findings.forEach((f: Finding, i) => {
+    out.push(`## ${i + 1}. ${plainMd(f.title)}`, '');
+    if (place(f)) out.push(`**Where:** ${plainMd(place(f))}  `);
+    out.push(`**${f.role === 'cause' ? 'Likely cause' : 'Clue, not a full answer'}**, confidence ${f.confidence.level}. ${plainMd(f.confidence.reason)}`, '', plainMd(f.explanation), '');
+    if (f.explainedBy) out.push('**Explained by**', '', ...f.explainedBy.map((x) => `- ${plainMd(`${place(x)}: ${x.title}`)}`), '');
+    out.push('**Evidence**', '', fenced(f.evidence.map((e) => `${many ? `${e.source}:` : ''}${e.line} | ${e.text}`).join('\n'), 'text'), '');
+    if (f.next.length) out.push('**To confirm**', '', ...f.next.flatMap((c) => [`${plainMd(c.why)}${c.changesCluster ? ` **${CHANGES}**` : ''}`, '', fenced(c.run, 'bash'), '']));
+    if (f.fixes.length) out.push('**Possible fixes**', '', ...f.fixes.flatMap((x) => [`${plainMd(x.why)}${x.changesCluster ? ` **${CHANGES}${x.kind === 'yaml' ? ' when applied' : ''}**` : ''}`, '', fenced(x.body, x.kind === 'yaml' ? 'yaml' : 'bash'), '']));
+    out.push(`Docs: ${f.docs.map((d) => `[${d.label}](${d.url})`).join(', ')}`, '');
+  });
+  if (r.askFor.length) out.push('## What to paste next', '', ...r.askFor.flatMap((c) => [plainMd(c.why), '', fenced(c.run, 'bash'), '']));
+  for (const n of r.notes) out.push(`_${plainMd(n)}_`, '');
   return `${out.join('\n').trimEnd()}\n`;
 }

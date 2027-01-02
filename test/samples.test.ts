@@ -15,6 +15,8 @@ const expected: Record<string, string[]> = {
   'events-table.txt': ['unschedulable-taint', 'crash-loop-no-detail'],
   'job-gave-up.txt': ['job-backoff-limit'],
   'rollout-and-pods.txt': ['rollout-stuck', 'crash-loop-no-detail', 'image-pull-no-detail'],
+  'claim-and-pod.txt': ['volume-claim-pending', 'unschedulable-volume'],
+  'service-without-pods.txt': ['service-no-endpoints'],
   'python-crash.txt': ['log-code-missing', 'exit-1'],
   'healthy.txt': [],
 };

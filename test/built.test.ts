@@ -14,5 +14,5 @@ test('the built command line file runs on its own', { skip }, () => {
 test('the page loads nothing from other sites', { skip }, () => {
   const html = readFileSync('_site/index.html', 'utf8');
   assert.match(html, /connect-src 'none'/);
-  assert.doesNotMatch(html, /<(script|link|img)[^>]+(src|href)="https?:/);
+  assert.doesNotMatch(html.replace(/<link rel="canonical"[^>]*>/, ''), /<(script|link|img)[^>]+(src|href)="https?:/);
 });

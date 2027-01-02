@@ -60,6 +60,8 @@ export interface Pod {
   message?: Fact;
   restartPolicy?: Fact;
   owner?: Fact;
+  /** From the metadata, for example `{ app: 'web' }`. */
+  labels?: Record<string, string>;
   /** The STATUS column of `kubectl get pods`. */
   tableStatus?: Fact;
   /** The READY column of `kubectl get pods`, for example `0/1`. */
@@ -70,7 +72,7 @@ export interface Pod {
   logs: LogChunk[];
 }
 
-export type InputKind = 'describe' | 'yaml' | 'json' | 'events' | 'pod table' | 'logs';
+export type InputKind = 'describe' | 'yaml' | 'json' | 'events' | 'pod table' | 'object table' | 'logs';
 
 export interface Detected { kind: InputKind; source: string; from: number; to: number; note?: string }
 
@@ -104,7 +106,12 @@ export interface Finding {
   next: Command[];
   fixes: Fix[];
   docs: DocLink[];
+  /** Other findings in the same report that most likely explain this one. */
+  explainedBy?: Related[];
 }
+
+/** Points to another finding of the report. */
+export interface Related { rule: string; title: string; pod?: string; object?: string; namespace?: string }
 
 /** One named pod, with how many findings it has and the title of the first one. */
 export interface ReportPod { name?: string; namespace?: string; status?: string; healthyNow: boolean; findings: number; top?: string }

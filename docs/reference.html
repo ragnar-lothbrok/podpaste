@@ -5,13 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Reference - podpaste docs</title>
+<title>kubectl output analyzer: CLI and JSON report | podpaste</title>
+<meta name="description" content="Reference for podpaste: command line options, exit codes for CI, input formats, the JSON report fields and the TypeScript engine you can call yourself.">
+<link rel="canonical" href="https://ragnar-lothbrok.github.io/podpaste/docs/reference.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="podpaste">
+<meta property="og:title" content="kubectl output analyzer: CLI and JSON report | podpaste">
+<meta property="og:description" content="Reference for podpaste: command line options, exit codes for CI, input formats, the JSON report fields and the TypeScript engine you can call yourself.">
+<meta property="og:url" content="https://ragnar-lothbrok.github.io/podpaste/docs/reference.html">
+<meta property="og:image" content="https://ragnar-lothbrok.github.io/podpaste/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The podpaste recorder panel: one cause line, twelve warning lights and a timeline of the crash">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="kubectl output analyzer: CLI and JSON report | podpaste">
+<meta name="twitter:description" content="Reference for podpaste: command line options, exit codes for CI, input formats, the JSON report fields and the TypeScript engine you can call yourself.">
+<meta name="twitter:image" content="https://ragnar-lothbrok.github.io/podpaste/preview.png">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../theme.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
-<header>
-  <a class="brand" href="index.html">podpaste <span>docs</span></a>
+<header class="case">
+  <div>
+  <a class="brand" href="index.html"><img src="../icon.svg" alt="" width="32" height="32">podpaste <span>docs</span></a>
   <nav aria-label="Docs">
     <a href="index.html">Overview</a>
     <a href="index.html#run-locally">Run it locally</a>
@@ -20,6 +37,12 @@
     <a href="../">Open the tool</a>
     <a href="https://github.com/ragnar-lothbrok/podpaste">GitHub</a>
   </nav>
+    <fieldset class="theme"><legend>Colours</legend>
+      <label><input type="radio" name="theme" id="theme-auto" autocomplete="off" checked>Auto</label>
+      <label><input type="radio" name="theme" id="theme-light" autocomplete="off">Light</label>
+      <label><input type="radio" name="theme" id="theme-dark" autocomplete="off">Dark</label>
+    </fieldset>
+  </div>
 </header>
 <main>
 <h1>Reference</h1>
@@ -30,11 +53,12 @@
   <thead><tr><th>Shown as</th><th>What it is</th><th>What is read from it</th></tr></thead>
   <tbody>
     <tr><td><code>describe</code></td><td><code>kubectl describe pod</code></td><td>Status, containers, states, exit codes, probes, memory limit and events.</td></tr>
-    <tr><td><code>describe</code></td><td><code>kubectl describe job</code>, <code>cronjob</code> or <code>deployment</code></td><td>A few status lines, such as the backoff limit, the schedule and the replica counts, the conditions of a Deployment, and the events. Other kinds of object: only their events.</td></tr>
-    <tr><td><code>yaml</code>, <code>json</code></td><td><code>kubectl get pod -o yaml</code> or <code>-o json</code>, also lists and Event objects</td><td>The same, plus status messages that describe leaves out. Job, CronJob and Deployment objects are read for their settings and conditions. Other kinds are skipped and named.</td></tr>
-    <tr><td><code>events</code></td><td><code>kubectl get events</code>, or the Events part of a describe</td><td>Reason, message and the pod, Job, CronJob or Deployment each event belongs to.</td></tr>
+    <tr><td><code>describe</code></td><td><code>kubectl describe</code> of a Job, CronJob, Deployment, StatefulSet, DaemonSet, ReplicaSet, Service, Ingress, PersistentVolumeClaim, HorizontalPodAutoscaler or Node</td><td>A few status lines, such as the backoff limit, the replica counts or the endpoints, the conditions that report a problem, and the events. Other kinds of object: only their events.</td></tr>
+    <tr><td><code>yaml</code>, <code>json</code></td><td><code>kubectl get pod -o yaml</code> or <code>-o json</code>, also lists and Event objects</td><td>The same, plus status messages that describe leaves out. The kinds in the row above are read for their settings and conditions, except an Ingress, whose YAML does not say whether its Services exist. Other kinds are skipped and named.</td></tr>
+    <tr><td><code>events</code></td><td><code>kubectl get events</code>, or the Events part of a describe</td><td>Reason, message and the pod or other object each event belongs to.</td></tr>
     <tr><td><code>pod table</code></td><td><code>kubectl get pods</code></td><td>The STATUS column.</td></tr>
-    <tr><td><code>logs</code></td><td>Anything else</td><td>Searched for connection errors and for common start-up errors of Python, Node.js, Java and Go programs. A pasted <code>kubectl logs my-pod -c name</code> line ties the log to that pod and container.</td></tr>
+    <tr><td><code>object table</code></td><td><code>kubectl get</code> of services, pvc, nodes or hpa</td><td>The type and external address, the status, or the targets.</td></tr>
+    <tr><td><code>logs</code></td><td>Anything else</td><td>Searched for connection, login and certificate errors and for common start-up errors of Python, Node.js, Java, Go, Ruby, PHP, .NET and Rust programs. A pasted <code>kubectl logs my-pod -c name</code> line ties the log to that pod and container.</td></tr>
   </tbody>
 </table></div>
 <p>Several outputs can be pasted together in any order, with shell prompts and code fences in between. Terminal colours and Windows line ends are removed first.</p>
@@ -48,6 +72,8 @@ node podpaste.mjs [options] [file ...]</code></pre>
   <tbody>
     <tr><td><code>--share</code></td><td>Masks likely secrets, IP addresses, private host names and registry names in the output. Masking can miss things.</td></tr>
     <tr><td><code>--json</code></td><td>Prints the report as JSON instead of text.</td></tr>
+    <tr><td><code>--markdown</code></td><td>Prints the report as Markdown, for a ticket or a pull request. Your text stays inside code blocks, so it cannot add links or formatting.</td></tr>
+    <tr><td><code>--pod NAME</code></td><td>Shows one pod only, with what explains its problem. Use <code>shop/web-1</code> when two namespaces have a pod of that name.</td></tr>
     <tr><td><code>--summary</code></td><td>Prints one line per pod and leaves out the details of each finding. Useful when a whole namespace was pasted.</td></tr>
     <tr><td><code>--fail-on-cause</code></td><td>Exits with code 3 when a likely cause was found. See the exit codes below.</td></tr>
     <tr><td><code>--rules</code></td><td>Lists the rule ids with one line each.</td></tr>
@@ -59,7 +85,7 @@ node podpaste.mjs [options] [file ...]</code></pre>
   <thead><tr><th>Exit code</th><th>Meaning</th></tr></thead>
   <tbody>
     <tr><td><code>0</code></td><td>The text was read. This is also the code when a problem was found, and when no rule matched.</td></tr>
-    <tr><td><code>2</code></td><td>Nothing could be read: empty input, a missing file or an unknown option.</td></tr>
+    <tr><td><code>2</code></td><td>Nothing could be read: empty input, a missing file, an unknown option, or a pod for <code>--pod</code> that is not in the text.</td></tr>
     <tr><td><code>3</code></td><td>Only with <code>--fail-on-cause</code>: at least one finding is a likely cause with high or medium confidence, and it is not about a pod that is running and ready now. Clues, such as a bare exit code or a stuck rollout, do not count.</td></tr>
   </tbody>
 </table></div>
@@ -92,6 +118,7 @@ node podpaste.mjs [options] [file ...]</code></pre>
     <tr><td><code>evidence</code></td><td>array</td><td>The input lines it rests on: <code>source</code>, <code>line</code> (counted from 1) and <code>text</code>, copied as it is.</td></tr>
     <tr><td><code>next</code></td><td>array</td><td>Commands to confirm: <code>run</code>, <code>why</code> and <code>changesCluster</code>.</td></tr>
     <tr><td><code>fixes</code></td><td>array</td><td>Possible fixes: <code>kind</code> (<code>yaml</code> or <code>command</code>), <code>body</code>, <code>why</code> and <code>changesCluster</code>.</td></tr>
+    <tr><td><code>explainedBy</code></td><td>array, optional</td><td>Other findings in the same report that most likely explain this one: <code>rule</code>, <code>title</code> and <code>pod</code> or <code>object</code>. For example, a stuck rollout is explained by the image its new pods cannot pull.</td></tr>
     <tr><td><code>docs</code></td><td>array</td><td>Documentation links: <code>label</code> and <code>url</code>.</td></tr>
   </tbody>
 </table></div>
@@ -101,7 +128,7 @@ node podpaste.mjs [options] [file ...]</code></pre>
 <!-- example:start -->
 <pre><code>{
   &quot;tool&quot;: &quot;podpaste&quot;,
-  &quot;version&quot;: &quot;0.2.0&quot;,
+  &quot;version&quot;: &quot;0.3.0&quot;,
   &quot;detected&quot;: [
     {
       &quot;kind&quot;: &quot;describe&quot;,
@@ -185,6 +212,9 @@ console.log(renderText(maskReport(report, text)));</code></pre>
     <tr><td><code>maskReport(report, input)</code></td><td>Returns a copy of the report with likely private values replaced. It needs the full input, because a value may look private in one place only.</td></tr>
     <tr><td><code>renderText(report, paint?)</code></td><td>Returns the report as plain text. <code>paint</code> can add terminal colours.</td></tr>
     <tr><td><code>renderText(report, paint, { summaryOnly: true })</code></td><td>The same, with one line per pod and no details.</td></tr>
+    <tr><td><code>renderMarkdown(report)</code></td><td>Returns the report as Markdown. Pasted text stays inside code blocks.</td></tr>
+    <tr><td><code>onlyPod(report, name)</code></td><td>The part of the report about one pod, with what explains it. <code>undefined</code> when the text has no such pod. <code>name</code> can be <code>shop/web-1</code>.</td></tr>
+    <tr><td><code>place(finding)</code></td><td>What a finding is about, for example <code>pod web-1, container app</code>.</td></tr>
     <tr><td><code>podSummary(report)</code></td><td>Returns one row per named pod: pods with findings first, then pods that are not healthy and not explained, then healthy ones. The page and the text output both use it.</td></tr>
     <tr><td><code>isAbout(finding, pod)</code></td><td>Says whether a finding belongs to an entry of <code>pods</code>. It compares the name and the namespace.</td></tr>
     <tr><td><code>SUMMARY_FROM</code></td><td>The number of pods, 4, from which the summary is shown without being asked for.</td></tr>

@@ -1,5 +1,6 @@
 import { isMap, isScalar, isSeq, LineCounter, parseAllDocuments } from 'yaml';
 import type { Container, Detected, Fact, Input, InputKind, Line, LogChunk, Parsed, Pod, PodEvent, Span, StateInfo } from './types.ts';
+import { OBJECTS, TABLES } from './objects.ts';
 
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 const EVENT_ROW = /^\s*(Normal|Warning)\s+([A-Z]\w+)\s+/;
@@ -28,21 +29,8 @@ const LOOSE: [RegExp, string][] = [
   [/^\s*Waiting for deployment "[^"]+" rollout to finish: /, 'RolloutWaiting'],
 ];
 
-/** A condition that says something is wrong, on a Job or a Deployment. */
-const badCondition = (type: string, status: string) =>
-  (/^(Progressing|Available)$/.test(type) && status === 'False') || (/^(Failed|FailureTarget|ReplicaFailure)$/.test(type) && status === 'True');
-
-/** The status lines of other objects that the rules use. They end up in `settings`. */
-const WORKLOAD_LINES: Record<string, RegExp> = {
-  job: /^(Backoff Limit|Active Deadline Seconds|Pods Statuses|Suspend):\s+\S/,
-  cronjob: /^(Schedule|Time Zone|Concurrency Policy|Suspend|Starting Deadline Seconds|Last Schedule Time):\s+\S/,
-  deployment: /^(Replicas|NewReplicaSet):\s+\S/,
-};
-const WORKLOAD_KEYS: Record<string, [where: 'spec' | 'status', key: string, label: string][]> = {
-  job: [['spec', 'backoffLimit', 'Backoff Limit'], ['spec', 'activeDeadlineSeconds', 'Active Deadline Seconds'], ['spec', 'suspend', 'Suspend'], ['status', 'failed', 'Failed Pods']],
-  cronjob: [['spec', 'schedule', 'Schedule'], ['spec', 'timeZone', 'Time Zone'], ['spec', 'concurrencyPolicy', 'Concurrency Policy'], ['spec', 'suspend', 'Suspend'], ['spec', 'startingDeadlineSeconds', 'Starting Deadline Seconds']],
-  deployment: [['spec', 'replicas', 'Replicas'], ['status', 'unavailableReplicas', 'Unavailable Replicas']],
-};
+const READ = ['Pod', 'Event', ...Object.values(OBJECTS).map((o) => o.label)].join(', ').replace(/, (\w+)$/, ' and $1');
+const objectTable = (t: string) => TABLES.find((x) => x.header.test(t));
 
 interface Segment { kind: InputKind | 'other describe'; start: number; end: number; hint?: LogHint }
 
@@ -73,16 +61,20 @@ export function parse(inputs: Input[]): Parsed {
     detected.push(d);
     if (s.kind === 'describe') mergePod(pods, parseDescribe(lines, s));
     else if (s.kind === 'other describe') {
-      const w = parseWorkload(lines, s);
+      const w = parseObject(lines, s);
       looseEvents.push(...w.events);
       d.note = w.kind ? `a ${w.kind}, so its status lines and events were read` : 'not a pod, so only its events were read';
     } else if (s.kind === 'yaml' || s.kind === 'json') {
       const y = parseYaml(lines, s);
       y.pods.forEach((p) => mergePod(pods, p));
       looseEvents.push(...y.events);
-      if (y.skipped.length) d.note = `skipped ${[...new Set(y.skipped)].join(', ')}: only Pod, Event, Job, CronJob and Deployment objects are read`;
+      if (y.skipped.length) d.note = `skipped ${[...new Set(y.skipped)].join(', ')}: only ${READ} objects are read`;
     } else if (s.kind === 'events') looseEvents.push(...parseEventTable(lines, s));
-    else if (s.kind === 'pod table') parsePodTable(lines, s).forEach((p) => mergePod(pods, p));
+    else if (s.kind === 'object table') {
+      const t = parseObjectTable(lines, s);
+      looseEvents.push(...t.events);
+      d.note = t.label;
+    } else if (s.kind === 'pod table') parsePodTable(lines, s).forEach((p) => mergePod(pods, p));
     else {
       for (let i = s.start; i <= s.end; i++) {
         const hit = LOOSE.find(([re]) => re.test(lines[i].text));
@@ -121,7 +113,7 @@ function markerAt(lines: Line[], i: number, end: number): Segment['kind'] | 'com
   if (/^\s*```/.test(t)) return 'fence';
   if (KUBECTL.test(t)) return 'command';
   if (/^Name:\s+\S/.test(t)) {
-    for (let j = i + 1; j < Math.min(i + 4, end); j++) if (/^Namespace:\s/.test(lines[j].text)) return 'describe';
+    for (let j = i + 1; j < Math.min(i + 12, end); j++) if (/^(Namespace|Roles):\s/.test(lines[j].text)) return 'describe';
   }
   if (/^(apiVersion|kind): \S/.test(t)) {
     for (let j = i; j < Math.min(i + 400, end); j++) if (/^(kind|metadata|items|spec):/.test(lines[j].text) && j !== i) return 'yaml';
@@ -135,6 +127,7 @@ function markerAt(lines: Line[], i: number, end: number): Segment['kind'] | 'com
   if (/^Events:\s*$/.test(t) || /^\s*Type\s+Reason\s+Age\s+From\s+Message\s*$/.test(t)) return 'events';
   if (EVENT_ROW.test(t) && splitDescribeEvent(t)) return 'events';
   if (PODS_HEADER.test(t)) return 'pod table';
+  if (objectTable(t)) return 'object table';
   return undefined;
 }
 
@@ -165,7 +158,7 @@ function split(lines: Line[], from: number, end: number): Segment[] {
       push(isPod ? 'describe' : 'other describe', start, i);
     } else if (m === 'yaml') {
       i++;
-      while (i < end && (/^\s/.test(lines[i].text) || lines[i].text === '' || YAML_TOP.test(lines[i].text)) && !(lines[i].text !== '' && ['command', 'fence', 'describe', 'events', 'pod table'].includes(markerAt(lines, i, end) ?? '') && !/^\s/.test(lines[i].text))) i++;
+      while (i < end && (/^\s/.test(lines[i].text) || lines[i].text === '' || YAML_TOP.test(lines[i].text)) && !(lines[i].text !== '' && ['command', 'fence', 'describe', 'events', 'pod table', 'object table'].includes(markerAt(lines, i, end) ?? '') && !/^\s/.test(lines[i].text))) i++;
       push('yaml', start, i);
     } else if (m === 'json') {
       const indent = /^\s*/.exec(lines[i].text)![0];
@@ -182,6 +175,10 @@ function split(lines: Line[], from: number, end: number): Segment[] {
       i++;
       while (i < end && /^\s*(\S+\s+)?\S+\s+\d+\/\d+\s+\S+/.test(lines[i].text)) i++;
       push('pod table', start, i);
+    } else if (m === 'object table') {
+      i++;
+      while (i < end && lines[i].text.trim() && !markerAt(lines, i, end)) i++;
+      push('object table', start, i);
     } else {
       i++;
       while (i < end && !markerAt(lines, i, end)) i++;
@@ -214,7 +211,7 @@ const isRowLike = (t: string) => EVENT_ROW.test(t) || isTableRow(t);
 function eventsContinue(lines: Line[], i: number, end: number): boolean {
   const t = lines[i].text;
   if (isRowLike(t) || /^\s*-{4}\s/.test(t) || /^\s*Type\s+Reason\s+Age/.test(t)) return true;
-  if (['command', 'fence', 'describe', 'yaml', 'json', 'pod table'].includes(markerAt(lines, i, end) ?? '')) return false;
+  if (['command', 'fence', 'describe', 'yaml', 'json', 'pod table', 'object table'].includes(markerAt(lines, i, end) ?? '')) return false;
   for (let j = i + 1; j < Math.min(i + 15, end); j++) {
     const k = markerAt(lines, j, end);
     if (isRowLike(lines[j].text)) return true;
@@ -232,7 +229,7 @@ function endOfDescribe(lines: Line[], start: number, end: number): number {
       return i;
     }
     const m = markerAt(lines, i, end);
-    if (m === 'command' || m === 'describe' || m === 'fence' || m === 'yaml' || m === 'json' || m === 'pod table') return i;
+    if (m === 'command' || m === 'describe' || m === 'fence' || m === 'yaml' || m === 'json' || m === 'pod table' || m === 'object table') return i;
     i++;
   }
   return i;
@@ -243,6 +240,7 @@ function endOfDescribe(lines: Line[], start: number, end: number): number {
 function parseDescribe(lines: Line[], s: Segment): Pod {
   const pod: Pod = { conditions: [], containers: [], events: [], logs: [] };
   let section = '';
+  let labels = false;
   let c: Container | undefined;
   let state: StateInfo | undefined;
   let block = '';
@@ -250,6 +248,9 @@ function parseDescribe(lines: Line[], s: Segment): Pod {
     const t = lines[i].text;
     const fact = (value: string): Fact => ({ value: value.trim(), span: [i, i] });
     const top = /^([A-Z][\w -]*?):(?:\s+(.*))?$/.exec(t);
+    if (top) labels = !section && top[1] === 'Labels';
+    const label = labels && /^(?:Labels:)?\s+([\w./-]+)=([\w.-]*)\s*$/.exec(t);
+    if (label) (pod.labels ??= {})[label[1]] = label[2];
     if (top) {
       const [, key, value = ''] = top;
       if (/^(Init Containers|Containers|Ephemeral Containers|Conditions|Volumes|Events)$/.test(key) && (!value || key === 'Events')) {
@@ -331,29 +332,30 @@ function parseEventRows(lines: Line[], start: number, end: number): PodEvent[] {
   return out;
 }
 
-/** `kubectl describe` of a Job, CronJob or Deployment: a few status lines, the conditions and the events. */
-function parseWorkload(lines: Line[], s: Segment): { kind?: string; events: PodEvent[] } {
-  const top = (re: RegExp) => { for (let i = s.start; i <= s.end; i++) if (re.test(lines[i].text)) return true; return false; };
-  const kind = top(/^StrategyType:\s/) ? 'deployment' : top(/^Schedule:\s/) && top(/^Concurrency Policy:\s/) ? 'cronjob' : top(/^Pods Statuses:\s/) ? 'job' : undefined;
+/** `kubectl describe` of an object that is not a pod: a few status lines, the conditions and the events. */
+function parseObject(lines: Line[], s: Segment): { kind?: string; events: PodEvent[] } {
+  let eventsAt = s.end + 1;
+  for (let i = s.start; i <= s.end; i++) if (/^Events:/.test(lines[i].text)) { eventsAt = i; break; }
+  const has = (re: RegExp) => { for (let i = s.start; i < eventsAt && i <= s.end; i++) if (re.test(lines[i].text)) return true; return false; };
+  const [kind, about] = Object.entries(OBJECTS).find(([, o]) => o.is.every(has)) ?? [];
   let name: string | undefined;
   let namespace: string | undefined;
   let section = '';
   const facts: PodEvent[] = [];
-  let eventsAt = s.end + 1;
-  for (let i = s.start; i <= s.end; i++) {
+  for (let i = s.start; i < eventsAt && i <= s.end; i++) {
     const t = lines[i].text;
-    if (/^Events:/.test(t)) { eventsAt = i; break; }
     if (/^\S/.test(t)) section = /^Conditions:\s*$/.test(t) ? 'Conditions' : '';
     name ??= /^Name:\s+(\S+)\s*$/.exec(t)?.[1];
     namespace ??= /^Namespace:\s+(\S+)\s*$/.exec(t)?.[1];
-    if (!kind) continue;
-    if (WORKLOAD_LINES[kind].test(t)) facts.push({ setting: true, reason: '', message: t.replace(/:\s+/, ': ').trim(), span: [i, i] });
-    const c = section === 'Conditions' ? /^\s{2}(\w+)\s+(True|False|Unknown)\s+(\w+)\s*$/.exec(t) : null;
-    if (c && badCondition(c[1], c[2])) facts.push({ type: 'Warning', reason: c[3], message: t.trim(), span: [i, i] });
+    if (!about) continue;
+    if (about.lines.test(t)) facts.push({ setting: true, reason: '', message: t.replace(/:\s+/, ': ').trim(), span: [i, i] });
+    // A node has two times between the status and the reason.
+    const c = section === 'Conditions' ? /^\s{2}(\w+)\s+(True|False|Unknown)\s+(?:\w{3}, [^+]{10,24}[+-]\d{4}\s+){0,2}(\w+)(?:\s+\S.*)?$/.exec(t) : null;
+    if (c && about.bad(c[1], c[2])) facts.push({ type: 'Warning', reason: c[3], message: t.trim(), span: [i, i] });
   }
   const events = [...facts, ...(eventsAt <= s.end ? parseEventRows(lines, eventsAt, s.end) : [])];
   if (kind) for (const e of events) { e.object = `${kind}/${name ?? ''}`; e.namespace = namespace; }
-  return { kind: kind && { job: 'Job', cronjob: 'CronJob', deployment: 'Deployment' }[kind], events };
+  return { kind: about?.label, events };
 }
 
 // ---------- tables ----------
@@ -400,6 +402,20 @@ function parsePodTable(lines: Line[], s: Segment): Pod[] {
     out.push({ name, namespace, tableStatus: { value: status, span: [i, i] }, tableReady: { value: ready, span: [i, i] }, conditions: [], containers: [], events: [], logs: [] });
   }
   return out;
+}
+
+/** `kubectl get service`, `pvc`, `nodes` or `hpa`. Only the cells the rules use are kept. */
+function parseObjectTable(lines: Line[], s: Segment): { label: string; events: PodEvent[] } {
+  const header = lines[s.start].text;
+  const table = objectTable(header)!;
+  const events: PodEvent[] = [];
+  for (let i = s.start + 1; i <= s.end; i++) {
+    const row = lines[i].text.trim().split(/\s+/);
+    const namespace = /^\s*NAMESPACE\s/.test(header) ? row.shift() : undefined;
+    if (row.length < 3) continue;
+    for (const message of table.cells(row, lines[i].text)) events.push({ setting: true, reason: '', message, object: `${table.kind}/${row[0]}`, namespace, span: [i, i] });
+  }
+  return { label: table.label, events };
 }
 
 const containerOf = (path?: string) => /ontainers\{([^}]+)\}/.exec(path ?? '')?.[1];
@@ -459,6 +475,8 @@ function parseYaml(lines: Line[], s: Segment): { pods: Pod[]; events: PodEvent[]
       phase: fact(status, 'phase'), reason: fact(status, 'reason'), message: fact(status, 'message'),
       restartPolicy: fact(spec, 'restartPolicy'), conditions: [], containers: [], events: [], logs: [],
     };
+    const labels = get(meta, 'labels');
+    if (isMap(labels)) pod.labels = Object.fromEntries(labels.items.flatMap((p) => (isScalar(p.key) && isScalar(p.value) ? [[String(p.key.value), String(p.value.value)]] : [])));
     const owner = seq(meta, 'ownerReferences')[0];
     const kind = fact(owner, 'kind');
     if (kind) pod.owner = { value: `${kind.value}/${str(owner, 'name') ?? ''}`, span: kind.span };
@@ -497,19 +515,22 @@ function parseYaml(lines: Line[], s: Segment): { pods: Pod[]; events: PodEvent[]
     return pod;
   };
 
-  /** A Job, CronJob or Deployment: the fields the rules use, and the conditions that report a problem. */
+  /** An object that is not a pod: the fields the rules use, and the conditions that report a problem. */
   const readWorkload = (root: unknown, kind: string): PodEvent[] => {
     const meta = get(root, 'metadata');
     const where = { object: `${kind}/${str(meta, 'name') ?? ''}`, namespace: str(meta, 'namespace') };
     const out: PodEvent[] = [];
-    for (const [part, key, label] of WORKLOAD_KEYS[kind]) {
+    for (const [part, key, label] of OBJECTS[kind].keys) {
       const f = fact(get(root, part), key);
       if (f) out.push({ ...where, setting: true, reason: '', message: `${label}: ${f.value}`, span: f.span });
     }
+    // A Service of this type has no address until the cloud has made its load balancer.
+    const type = kind === 'service' ? fact(get(root, 'spec'), 'type') : undefined;
+    if (type?.value === 'LoadBalancer' && get(root, 'status') && !seq(get(root, 'status', 'loadBalancer'), 'ingress').length) out.push({ ...where, setting: true, reason: '', message: 'External IP: <pending>', span: type.span });
     for (const cond of seq(get(root, 'status'), 'conditions')) {
       const type = fact(cond, 'type');
       const parts = [type, fact(cond, 'status'), fact(cond, 'reason'), fact(cond, 'message')].filter((x) => x !== undefined);
-      if (!type || !badCondition(type.value, str(cond, 'status') ?? '')) continue;
+      if (!type || !OBJECTS[kind].bad(type.value, str(cond, 'status') ?? '')) continue;
       const span: Span = [Math.min(...parts.map((p) => p.span[0])), Math.max(...parts.map((p) => p.span[1]))];
       out.push({ ...where, type: 'Warning', reason: str(cond, 'reason') ?? type.value, message: str(cond, 'message') ?? `${type.value} ${str(cond, 'status')}`, span });
     }
@@ -532,7 +553,7 @@ function parseYaml(lines: Line[], s: Segment): { pods: Pod[]; events: PodEvent[]
         });
       }
     } else if (kind && /List$/.test(kind)) for (const item of seq(root, 'items')) visit(item, kind === 'List' ? undefined : kind.replace(/List$/, ''));
-    else if (kind && WORKLOAD_KEYS[kind.toLowerCase()]) events.push(...readWorkload(root, kind.toLowerCase()));
+    else if (kind && OBJECTS[kind.toLowerCase()]) events.push(...readWorkload(root, kind.toLowerCase()));
     else if (kind) skipped.push(kind);
   };
   for (const doc of parseAllDocuments(text, { lineCounter: counter, logLevel: 'silent', uniqueKeys: false }) as Iterable<{ contents: unknown }>) visit(doc.contents);
@@ -544,7 +565,7 @@ function parseYaml(lines: Line[], s: Segment): { pods: Pod[]; events: PodEvent[]
 function mergePod(pods: Pod[], next: Pod): void {
   const same = pods.find((p) => p.name && next.name && p.name === next.name && (!p.namespace || !next.namespace || p.namespace === next.namespace));
   if (!same) { pods.push(next); return; }
-  for (const key of ['namespace', 'node', 'phase', 'reason', 'message', 'restartPolicy', 'owner', 'tableStatus', 'tableReady'] as const) {
+  for (const key of ['namespace', 'node', 'phase', 'reason', 'message', 'restartPolicy', 'owner', 'labels', 'tableStatus', 'tableReady'] as const) {
     if (same[key] === undefined) (same as unknown as Record<string, unknown>)[key] = next[key];
   }
   for (const c of next.containers) {

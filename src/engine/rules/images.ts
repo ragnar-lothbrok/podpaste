@@ -2,11 +2,13 @@ import { change, confident, local, look, safeImage, yaml, type Context, type Mes
 import { docs } from '../docs.ts';
 import type { Level } from '../types.ts';
 
-type PullProblem = 'rate-limit' | 'platform' | 'denied' | 'credentials' | 'not-found' | 'network';
+type PullProblem = 'rate-limit' | 'windows' | 'platform' | 'denied' | 'credentials' | 'not-found' | 'network';
 
 /** Order matters: registries mix several of these phrases in one message. */
 const PULL: [PullProblem, RegExp][] = [
   ['rate-limit', /toomanyrequests|429 Too Many Requests|pull rate limit/i],
+  // Has a rule of its own, in objects.ts.
+  ['windows', /no matching manifest for windows|no match for platform in manifest.*windows/i],
   ['platform', /no matching manifest for|no match for platform in manifest/i],
   ['denied', /repository does not exist or may require|pull access denied|insufficient_scope|requested access to the resource is denied/i],
   ['credentials', /no basic auth credentials|unauthorized|authentication required|403 Forbidden|authorization failed/i],

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyze, Masker, parse, renderText } from '../src/engine/index.ts';
+import { cases } from './cases.ts';
 import { EVENTS_113, EVENTS_NEW, POD_JSON, POD_YAML } from './fixtures.ts';
-import { crashed, describeCronJob, describeJob, describePod, normal, ready, warn } from './helpers.ts';
+import { crashed, describeClaim, describeCronJob, describeIngress, describeJob, describePod, describeService, normal, ready, warn } from './helpers.ts';
 
 const ids = (t: string) => analyze(t).findings.map((f) => f.rule);
 const kinds = (t: string) => analyze(t).detected.map((d) => d.kind);
@@ -30,9 +31,9 @@ test('JSON log lines are logs, not Kubernetes objects', () => {
 });
 
 test('YAML of a kind that is not read is skipped and named', () => {
-  const r = analyze('apiVersion: v1\nkind: Service\nmetadata:\n  name: api\nspec:\n  type: ClusterIP\n');
+  const r = analyze('apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: api\nspec:\n  podSelector: {}\n');
   assert.equal(r.findings.length, 0);
-  assert.match(r.detected[0].note!, /skipped Service/);
+  assert.match(r.detected[0].note!, /skipped NetworkPolicy/);
   assert.ok(r.askFor.length);
 });
 
@@ -250,4 +251,46 @@ test('an events row that is wider than its header keeps its full name and namesp
   const head = 'NAMESPACE   LAST SEEN   TYPE      REASON   OBJECT      MESSAGE';
   const row = (pod: string) => `shop        2m          Warning   Failed   pod/${pod}   Error: secret "db" not found`;
   assert.deepEqual(analyze([head, row('web-0'), row('web-0-longer-1'), row('web-0-longer-2')].join('\n')).pods.map((p) => [p.namespace, p.name]), [['shop', 'web-0'], ['shop', 'web-0-longer-1'], ['shop', 'web-0-longer-2']]);
+});
+
+test('a name the server does not know and a server that is silent get different answers', () => {
+  const ask = (line: string) => analyze(`${describePod({ containers: [crashed(1)] })}\n${line}`).findings.find((f) => f.rule === 'dependency-unreachable')!;
+  assert.match(ask('Error: getaddrinfo ENOTFOUND orders-db').explanation, /does not exist/);
+  assert.match(ask('Error: getaddrinfo EAI_AGAIN orders-db').explanation, /gave no answer/);
+  assert.match(ask('Error: getaddrinfo EAI_AGAIN orders-db').next.map((n) => n.run).join(), /kube-dns/);
+  assert.match(ask('Error: connect ECONNREFUSED 10.96.12.4:5432').title, /could not reach/);
+});
+
+test('tables of other objects are read row by row, with their namespace', () => {
+  const r = analyze('NAMESPACE   NAME   TYPE           CLUSTER-IP   EXTERNAL-IP   PORT(S)        AGE\nshop        web    LoadBalancer   10.96.12.4   <pending>     80:31544/TCP   14m\nstaging     web    LoadBalancer   10.96.12.9   <pending>     80:31545/TCP   15m\n');
+  assert.deepEqual(r.findings.map((f) => [f.namespace, f.object, f.pod]), [['shop', 'service/web', undefined], ['staging', 'service/web', undefined]]);
+  assert.equal(r.detected[0].kind, 'object table');
+});
+
+test('an Ingress with several lines of labels before its namespace is still seen as one object', () => {
+  const r = analyze(describeIngress('web:80 (<error: services "web" not found>)'));
+  assert.deepEqual(r.detected.map((d) => d.kind), ['describe']);
+  assert.equal(r.findings[0].object, 'ingress/web');
+  assert.equal(r.findings[0].namespace, 'shop');
+});
+
+test('a pasted selector or name cannot put a command into the suggested commands', () => {
+  const r = analyze(describeService({ endpoints: '', selector: "app=web';reboot;'" }));
+  assert.ok(r.findings.length);
+  assert.ok(!JSON.stringify([r.findings[0].next, r.findings[0].fixes]).includes('reboot'));
+});
+
+test('the four ways a volume claim can wait are told apart', () => {
+  const ask = (reason: string, message: string) => analyze(describeClaim({ events: [warn(reason, message)] })).findings[0];
+  assert.match(ask('ProvisioningFailed', 'storageclass.storage.k8s.io "fast" not found').title, /does not exist/);
+  assert.match(ask('ProvisioningFailed', 'rpc error: code = ResourceExhausted desc = volume limit reached').title, /could not make/);
+  assert.match(ask('FailedBinding', 'no persistent volumes available for this claim and no storage class is set').title, /no storage class/);
+  const waits = ask('WaitForFirstConsumer', 'waiting for first consumer to be created before binding');
+  assert.match(waits.title, /waits for a pod/);
+  assert.equal(waits.role, 'clue');
+});
+
+test('a Windows version that does not fit gets one answer, not two', () => {
+  const ids = analyze(cases['windows-version-mismatch'].match.pull).findings.map((f) => f.rule);
+  assert.deepEqual(ids, ['windows-version-mismatch']);
 });

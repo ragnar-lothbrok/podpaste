@@ -1,94 +1,59 @@
 // Opens the built page in a real, headless Chrome, talking to it over its own debugging port.
 // Skipped when Chrome or the build is missing. On CI it must run.
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
+import { CHROME, openSite } from '../scripts/chrome.ts';
 
-const CHROME = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'].find((p) => p && existsSync(p));
 const skip = process.env.CI ? false : !existsSync('_site/app.js') ? 'run npm run build first' : !CHROME ? 'Chrome not found, set CHROME_PATH' : false;
-const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
 describe('the page in Chrome', { skip }, () => {
-  let chrome: ChildProcess;
-  let server: Server;
-  let profile: string;
-  let socket: WebSocket;
-  let url = '';
-  let id = 0;
-  const waiting = new Map<number, (m: any) => void>();
-  const problems: string[] = [];
-  const requests: string[] = [];
-
-  const send = (method: string, params: object = {}) => new Promise<any>((done, fail) => {
-    const n = ++id;
-    waiting.set(n, (m) => (m.error ? fail(new Error(`${method}: ${m.error.message}`)) : done(m.result)));
-    socket.send(JSON.stringify({ id: n, method, params }));
-  });
-  /** Runs code in the page and returns its value. */
-  const run = async (expression: string) => {
-    const r = await send('Runtime.evaluate', { expression: `(async () => { ${expression} })()`, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const until = async (expression: string) => {
-    for (const end = Date.now() + 30_000; Date.now() < end;) {
-      if (await run(`return ${expression}`).catch(() => false)) return;
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    assert.fail(`never became true: ${expression}`);
-  };
-  const open = async () => {
-    await run('window.old = true');
-    await send('Page.navigate', { url });
-    await until('!window.old && document.querySelectorAll("#rules dt").length > 0');
-  };
+  let site: Awaited<ReturnType<typeof openSite>>;
+  const run = (code: string) => site.run(code);
+  const until = (code: string) => site.until(code);
   const paste = async (text: string) => {
     await run(`const t = document.getElementById('text'); t.value = ${JSON.stringify(text)}; document.getElementById('report').dataset.old = '1'; document.getElementById('report').replaceChildren(); t.dispatchEvent(new Event('input'));`);
     await until('document.getElementById("report").children.length > 0');
   };
   const sample = (name: string) => run(`const s = document.getElementById('sample'); s.value = '${name}'; s.dispatchEvent(new Event('change'));`);
 
-  before(async () => {
-    server = createServer((req, res) => {
-      const path = join('_site', new URL(req.url!, 'http://x').pathname.replace(/\/$/, '/index.html'));
-      if (!existsSync(path)) { res.writeHead(404).end(); return; }
-      res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'text/plain' }).end(readFileSync(path));
-    });
-    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-    url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
-    assert.ok(CHROME, 'Chrome is needed on CI');
-    profile = mkdtempSync(join(tmpdir(), 'podpaste-chrome-'));
-    chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--disable-extensions', '--disable-background-networking', ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-    const port = await new Promise<string>((done, fail) => {
-      let out = '';
-      chrome.stderr!.on('data', (d) => { out += d; const m = /DevTools listening on ws:\/\/[^:]+:(\d+)/.exec(out); if (m) done(m[1]); });
-      chrome.on('exit', () => fail(new Error(`Chrome stopped: ${out}`)));
-      setTimeout(() => fail(new Error(`Chrome did not start: ${out}`)), 60_000).unref();
-    });
-    const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json() as { type: string; webSocketDebuggerUrl: string }[];
-    socket = new WebSocket(tabs.find((t) => t.type === 'page')!.webSocketDebuggerUrl);
-    await new Promise((r) => socket.addEventListener('open', r));
-    socket.addEventListener('message', (e) => {
-      const m = JSON.parse(String(e.data));
-      if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); }
-      if (m.method === 'Runtime.exceptionThrown') problems.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
-      if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') problems.push(m.params.entry.text);
-      if (m.method === 'Network.requestWillBeSent') requests.push(m.params.request.url);
-    });
-    for (const d of ['Page', 'Runtime', 'Log', 'Network']) await send(`${d}.enable`);
-    await open();
+  before(async () => { site = await openSite(); await site.size(1440, 900); await site.open(); });
+  after(() => site?.close());
+
+  test('the page opens with a sample and its answer, and pasting replaces the sample', async () => {
+    const [cause, note] = await run(`return [document.querySelector('.readout .line').textContent, document.getElementById('detected').textContent]`);
+    assert.equal(cause, 'The liveness probe is failing, so Kubernetes restarts the container');
+    assert.match(note, /This is the sample exit-137-liveness\.txt/);
+    await run(`const t = document.getElementById('text'); t.setSelectionRange(5, 5); t.dispatchEvent(new ClipboardEvent('paste'))`);
+    assert.equal(await run(`const t = document.getElementById('text'); return t.selectionEnd - t.selectionStart === t.value.length`), true);
+    await paste('hello');
+    await run(`const t = document.getElementById('text'); t.setSelectionRange(1, 1); t.dispatchEvent(new ClipboardEvent('paste'))`);
+    assert.equal(await run(`return document.getElementById('text').selectionEnd`), 1);
   });
 
-  after(async () => {
-    socket?.close();
-    if (chrome && chrome.exitCode === null) { const gone = new Promise((r) => chrome.on('exit', r)); chrome.kill(); await gone; }
-    server?.close();
-    if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  test('a warning light goes to its answer, and a mark on the tape to its line', async () => {
+    await sample('init-and-logs.txt');
+    assert.deepEqual(await run(`return [...document.querySelectorAll('.lamp.cause')].map((l) => l.firstChild.textContent)`), ['Init', 'Network']);
+    assert.match(await run(`document.querySelectorAll('.lamp.cause')[1].click(); return document.activeElement.textContent`), /connect|reach/i);
+    const [label, line] = await run(`const b = document.querySelector('.tape .key button'); b.click(); const t = document.getElementById('text'); return [b.textContent, t.value.slice(t.selectionStart, t.selectionEnd)]`);
+    assert.match(label, /exit code 1/);
+    assert.match(line, /Last State: +Terminated/);
+  });
+
+  test('the theme switch changes the colours without a script and is not stored', async () => {
+    const colour = () => run(`return getComputedStyle(document.body).backgroundColor`);
+    await site.scheme('light');
+    const light = await colour();
+    await run(`document.getElementById('theme-dark').click()`);
+    const dark = await colour();
+    assert.notEqual(dark, light);
+    await site.scheme('dark');
+    assert.equal(await colour(), dark);
+    await run(`document.getElementById('theme-light').click()`);
+    assert.equal(await colour(), light);
+    await run(`document.getElementById('theme-auto').click()`);
+    assert.equal(await colour(), dark);
+    await site.scheme('light');
   });
 
   test('every sample gives an answer', async () => {
@@ -136,22 +101,76 @@ describe('the page in Chrome', { skip }, () => {
     assert.match(note, /can miss things/);
   });
 
-  test('clear empties the page, and nothing is stored', async () => {
-    assert.equal(await run(`document.getElementById('clear').click(); return document.getElementById('text').value + document.querySelectorAll('.finding').length`), '0');
-    assert.deepEqual(await run(`return [localStorage.length, sessionStorage.length, document.cookie, location.href]`), [0, 0, '', url]);
+  test('the masked report can be taken as Markdown and saved as a file', async () => {
+    const [md, note, name, body] = await run(`
+      document.getElementById('share').click();
+      const form = document.getElementById('pv-form'); form.value = 'md'; form.dispatchEvent(new Event('change'));
+      const md = document.getElementById('pv-text').textContent;
+      let name = '', url = ''; const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { name = this.download; url = this.href; };
+      const make = URL.createObjectURL; let blob; URL.createObjectURL = (b) => { blob = b; return make.call(URL, b); };
+      document.getElementById('pv-save').click();
+      HTMLAnchorElement.prototype.click = click; URL.createObjectURL = make;
+      const r = [md, document.getElementById('pv-state').textContent, name, await blob.text()];
+      form.value = 'txt'; document.getElementById('pv-close').click(); return r`) as string[];
+    assert.match(md, /^# .+\n[\s\S]*```text/);
+    assert.equal(note, 'Saved as a file');
+    assert.equal(name, 'podpaste-report.md');
+    assert.equal(body, md);
   });
 
-  test('nothing overflows at phone width', async () => {
-    await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
-    await sample('rollout-and-pods.txt');
-    assert.equal(await run('return document.documentElement.scrollWidth <= innerWidth'), true);
-    await send('Emulation.clearDeviceMetricsOverride');
+  test('a finding that explains another is one click away', async () => {
+    await sample('claim-and-pod.txt');
+    const r = await run(`
+      const b = document.querySelector('.because button'); const title = b.textContent; b.click();
+      return [title, document.activeElement.querySelector('h3').textContent, document.querySelector('.readout .line').textContent]`) as string[];
+    assert.equal(r[0], 'The volume claim names a storage class that does not exist');
+    assert.equal(r[1], r[0]);
+    assert.equal(r[2], r[0], 'the explanation is the cause line');
+  });
+
+  test('clear empties the page, and nothing is stored', async () => {
+    assert.equal(await run(`document.getElementById('clear').click(); return document.getElementById('text').value + document.querySelectorAll('.finding').length`), '0');
+    assert.deepEqual(await run(`return [localStorage.length, sessionStorage.length, document.cookie, location.href]`), [0, 0, '', site.url]);
+  });
+
+  test('nothing overflows from 360 to 1440 wide, and text has enough contrast in both themes', async () => {
+    for (const path of ['', ...readdirSync('docs').filter((f) => f.endsWith('.html')).map((f) => `docs/${f}`)]) for (const scheme of ['light', 'dark'] as const) {
+      await site.scheme(scheme);
+      for (const width of [360, 768, 1440]) {
+        await site.size(width, 800);
+        await site.open(path);
+        if (!path) await sample('rollout-and-pods.txt');
+        assert.equal(await run('return document.documentElement.scrollWidth <= innerWidth'), true, `${path} ${width}`);
+        const poor = await run(`
+          const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+          const rgba = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; };
+          const lum = (c) => c.slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+          const known = new Map();
+          const back = (e) => { if (known.has(e)) return known.get(e); const c = rgba(getComputedStyle(e).backgroundColor); const v = c[3] || !e.parentElement ? c : back(e.parentElement); known.set(e, v); return v; };
+          const out = new Set();
+          for (const e of document.querySelectorAll('body *')) {
+            if (!e.checkVisibility() || ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
+            const s = getComputedStyle(e);
+            const [a, b] = [lum(rgba(s.color)), lum(back(e))].sort((x, y) => y - x);
+            const size = parseFloat(s.fontSize);
+            const need = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700) ? 3 : 4.5;
+            if ((a + 0.05) / (b + 0.05) < need) out.add(e.tagName + '.' + e.className + ' ' + ((a + 0.05) / (b + 0.05)).toFixed(2));
+          }
+          return [...out];`);
+        assert.deepEqual(poor, [], `${path} ${scheme} ${width}`);
+      }
+    }
+    await site.size(1440, 900);
+    await site.scheme('light');
+    await site.open();
   });
 
   test('the page asks only for its own files, and logs no error', () => {
-    assert.deepEqual(problems, []);
-    assert.deepEqual([...new Set(requests.map((r) => new URL(r).pathname))].sort(), ['/', '/app.js', '/icon.svg', '/style.css']);
-    assert.ok(requests.every((r) => r.startsWith(url)));
+    assert.deepEqual(site.problems, []);
+    const own = site.requests.map((r) => new URL(r).pathname).filter((p) => !p.startsWith('/docs/'));
+    assert.deepEqual([...new Set(own)].sort(), ['/', '/app.js', '/icon.svg', '/style.css', '/theme.css']);
+    assert.ok(site.requests.every((r) => r.startsWith(site.url)));
   });
 
   test('the browser blocks a request from the page, so pasted text cannot be sent away', async () => {

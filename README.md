@@ -1,6 +1,6 @@
 # podpaste
 
-podpaste explains why a Kubernetes pod is failing, from `kubectl` output that you paste or pipe in. It shows the exact lines behind each answer, and it never contacts a cluster.
+podpaste is a Kubernetes pod troubleshooting tool. Paste or pipe in `kubectl` output and it explains why the pod is failing: CrashLoopBackOff, OOMKilled, ImagePullBackOff, a pod stuck in Pending and more. It shows the exact lines behind each answer, and it never contacts a cluster.
 
 It is for developers and operators who have the text but not the access, or not the time: output from a colleague, a ticket, a CI log, or a cluster you cannot reach from your laptop. It uses fixed rules, so the same text always gives the same answer, and nothing you paste leaves your machine.
 
@@ -9,16 +9,19 @@ It is for developers and operators who have the text but not the access, or not 
 
 **Contents:** [Features](#features) · [How to use it](#how-to-use-it) · [Architecture and design](#architecture-and-design) · [Run it locally](#run-it-locally) · [Options and exit codes](#options-and-exit-codes) · [What an answer looks like](#what-an-answer-looks-like) · [Rules](#rules) · [Sharing a report](#sharing-a-report) · [Limits](#limits) · [Develop](#develop) · [Contributing](#contributing)
 
+![The recorder: a cause line, twelve warning lights and a tape of the crash, next to the pasted text](docs/screenshots/desktop-light.png)
+
 ## Features
 
 - Reads `kubectl describe pod`, pod YAML or JSON, events, the pod list and container logs. It works out which is which, also when several are pasted together.
-- Also reads `kubectl describe` and YAML of Jobs, CronJobs and Deployments, and explains a Job that gave up or ran past its deadline, a CronJob that starts nothing, and a rollout that is stuck.
-- 58 rules for the common failures: out-of-memory kills, exit codes, image pulls, missing ConfigMaps and Secrets, probes, init containers, scheduling, volumes, eviction, security settings, Jobs, CronJobs, rollouts and common start-up errors in the logs of Python, Node.js, Java and Go programs.
+- Also reads what stands around the pod: Jobs, CronJobs, Deployments, StatefulSets, DaemonSets, ReplicaSets, Services, Ingresses, volume claims, autoscalers and nodes. So it explains a rollout that is stuck, a Service with no pods behind it, a claim that gets no volume, or a node that is not ready.
+- 73 rules for the common failures: out-of-memory kills, exit codes, image pulls, missing ConfigMaps and Secrets, probes, init containers, scheduling, volumes, eviction, security settings, Jobs, rollouts, Services, nodes, Windows containers, refused logins, rejected certificates and common start-up errors in the logs of Python, Node.js, Java, Go, Ruby, PHP, .NET and Rust programs.
 - When four or more pods are pasted, for example a whole namespace, a summary lists the failing pods first with one line each.
 - Every answer quotes the lines it is based on, gives a confidence level with the reason, and names the next command to run.
+- Links findings that belong together, when both are in the text: a stuck rollout to the image its pods cannot pull, a Service to its failing pods, a waiting pod to the volume claim behind it.
 - Suggests a common fix where there is one. Anything that changes the cluster is marked, and nothing suggests deleting something.
 - Says so when no rule matches, and lists what else to paste.
-- Masks likely secrets, addresses, private hosts and registry names before you share a report.
+- Masks likely secrets, addresses, private hosts and registry names before you share a report, as plain text or as Markdown for a ticket.
 - Three ways to use it: a web page that keeps everything in the browser, a one-file command line tool, and a TypeScript module.
 
 ## How to use it
@@ -27,14 +30,14 @@ You need one thing: text that `kubectl` printed, from you or from someone else.
 
 ### On the page
 
-![The page with a sample loaded: pasted text on the left, answers on the right](docs/images/page.png)
+The page opens with a sample, so you can see what an answer looks like.
 
 1. Open [the page](https://ragnar-lothbrok.github.io/podpaste/). There is nothing to install and no sign-in.
-2. Paste the text into the box on the left, or use "Open files" or drag files onto it. You can put several outputs one after another, in any order. To see how it works first, pick a file under "Load a sample".
-3. Read the answers on the right. The most likely cause is at the top. Click a line number to jump to that line in your text.
+2. Paste the text into the box. It replaces the sample. You can also use "Open files" or drag files onto it. You can put several outputs one after another, in any order. To see how it works first, pick a file under "Load a sample".
+3. Read the recorder. The cause line has the most likely cause. Twelve warning lights show which areas have a finding: red for a cause, amber for a clue. The tape shows the last run, the events and the state now. Click a light to go to its answer, or a mark on the tape or a line number to go to that line of your text.
 4. Run the command under "To confirm" before you change anything. Open "Possible fix" when you are sure. Anything that changes the cluster is marked.
 5. If you see "What to paste next", run those commands and paste their output below what you already have.
-6. To ask someone for help, press "Copy masked report", read the preview, and copy it.
+6. To ask someone for help, press "Share a masked report" and read the preview. Then copy it or save it as a file, as plain text or as Markdown.
 
 ### On the command line
 
@@ -64,7 +67,7 @@ You can give it several things together, as files or in one pipe. More text give
 node podpaste.mjs describe.txt logs.txt pod.yaml
 ```
 
-It is not on npm.
+It is not on npm. To install it as a package from a clone, run `npm pack` there and then `npm install -g` with the file it makes.
 
 #### A shorter command
 
@@ -97,6 +100,10 @@ Keep the `.mjs` ending on the file itself. Early releases of Node.js 20 cannot r
 | No pod appears at all | `kubectl get events`, which shows what the ReplicaSet or Job ran into |
 | A Job that failed | `kubectl describe job my-job`, and `kubectl describe pod` of one of its pods |
 | A CronJob that starts nothing | `kubectl describe cronjob my-cronjob` |
+| A Service or an address that does not answer | `kubectl describe service my-app`, and `kubectl describe ingress my-app` if there is one |
+| A volume claim that stays Pending | `kubectl describe pvc my-claim` |
+| An autoscaler that does nothing | `kubectl describe hpa my-app` |
+| Pods stuck on one node | `kubectl get nodes`, and `kubectl describe node` of that node |
 | Many things at once | `kubectl get pods` and `kubectl get events` of the namespace |
 
 Paste the `kubectl logs my-pod` line together with the log. That line tells podpaste which pod the log belongs to.
@@ -123,10 +130,11 @@ The only network traffic is the download of the files from GitHub Pages. After t
 | Part | What it does | Where the code is |
 |---|---|---|
 | Engine | Splits the text into parts, reads pods and other objects from it, runs the rules and builds the report. Also masks a report and renders it as text. No page or terminal code | `src/engine/` |
-| Parser | Works out what each part of the text is (describe, YAML, JSON, events, pod list, logs) and builds one picture per pod | `src/engine/parse.ts` |
-| Rules | 58 fixed rules. Each one checks the picture of a pod and returns matches with the lines they rest on | `src/engine/rules/` |
+| Parser | Works out what each part of the text is (describe, YAML, JSON, events, pod list, other lists, logs) and builds one picture per pod | `src/engine/parse.ts` |
+| Rules | 73 fixed rules. Each one checks the picture of a pod and returns matches with the lines they rest on | `src/engine/rules/` |
+| Linking | Finds which findings explain each other, such as a stuck rollout and the pods behind it | `src/engine/relate.ts` |
 | Masking | Replaces likely secrets, addresses, private hosts and registries in a finished report | `src/engine/mask.ts` |
-| Text output | Turns a report into plain text, with the pod summary | `src/engine/render.ts` |
+| Text output | Turns a report into plain text or Markdown, with the pod summary | `src/engine/render.ts` |
 | Web page | A text box and the answers next to it. Builds the answers with `textContent` only | `src/web/` |
 | Command line tool | Reads files or standard input, prints text or JSON, sets the exit code | `src/cli.ts` |
 | Build | Bundles the engine into `dist/podpaste.mjs` for the terminal and into `_site/app.js` for the page, and copies the docs into `_site/docs` | `scripts/build.mjs` |
@@ -156,7 +164,7 @@ sequenceDiagram
   E->>E: Run every rule on every pod
   E-->>P: Report with findings and line numbers
   P-->>U: Answers, each with its evidence
-  U->>P: Copy masked report
+  U->>P: Share a masked report
   P->>E: maskReport(report, text)
   E-->>P: Masked report
   P-->>U: Preview to read before copying
@@ -196,7 +204,7 @@ There is no database. These are the structures the engine works with. The parser
 Editable source: [`data-model.drawio`](docs/diagrams/data-model.drawio), which opens in draw.io.
 
 - **Line numbers travel with the data.** Every value the parser reads keeps the lines it came from, as a span of two indexes into `lines`. A rule hands spans back, and the engine copies those input lines into `Evidence` unchanged.
-- **Other objects are entries of their own.** A Job, CronJob, Deployment or ReplicaSet uses the same structure as a pod, with `object` set, for example `job/nightly-report`, its events, and its status lines in `settings`. So the problems of two objects are never mixed. A finding about one has `object` in place of `pod`.
+- **Other objects are entries of their own.** A Job, a Deployment, a Service or a node uses the same structure as a pod, with `object` set, for example `job/nightly-report`, its events, and its status lines in `settings`. So the problems of two objects are never mixed. A finding about one has `object` in place of `pod`.
 - **`ReportPod`** is one line of the summary: name, namespace, status, whether the pod is healthy now, how many findings name it and the title of the first.
 - **Where state is kept:** in memory only. The page holds your text in the text box and the last report in a variable. It uses no cookies, no local storage and nothing in the address. Reloading the page clears it. The command line tool keeps nothing between runs.
 - **What is read:** plain text. That is `kubectl describe` output, YAML and JSON objects, the events and pod tables, and log lines, in one paste or in several files.
@@ -282,6 +290,8 @@ npm run check
 |---|---|
 | `--share` | Masks likely secrets, IP addresses, private host names and registry names |
 | `--json` | Prints the report as JSON |
+| `--markdown` | Prints the report as Markdown, for a ticket or a pull request |
+| `--pod` and a name | Shows one pod only, with what explains its problem. `shop/web-1` names the namespace too |
 | `--summary` | Prints one line per pod and leaves out the details of each finding |
 | `--fail-on-cause` | Exits with code 3 when a likely cause was found |
 | `--rules` | Lists the rules |
@@ -365,16 +375,17 @@ There is no configuration file and nothing to set up. Two environment variables 
 - `kubectl get pod -o yaml` or `-o json`, one pod or a list
 - `kubectl get events` as a table, YAML or JSON
 - `kubectl get pods`, for the status column
-- `kubectl describe job`, `kubectl describe cronjob` and `kubectl describe deployment`, and the same objects as YAML or JSON: a few settings, the conditions and the events
+- `kubectl describe` of a Job, CronJob, Deployment, StatefulSet, DaemonSet, ReplicaSet, Service, Ingress, PersistentVolumeClaim, HorizontalPodAutoscaler or Node, and the same objects as YAML or JSON: a few settings, the conditions and the events
+- `kubectl get service`, `kubectl get pvc`, `kubectl get nodes` and `kubectl get hpa`, for the status, the targets and the external address
 - `kubectl rollout status`, for the lines that say a rollout is waiting or timed out
-- container logs, for connection errors and common start-up errors of Python, Node.js, Java and Go programs
+- container logs, for connection, login and certificate errors and common start-up errors of Python, Node.js, Java, Go, Ruby, PHP, .NET and Rust programs
 
 The wording of some messages changed over time, and the tests cover both forms. Examples are `had taint` and `had untolerated taint`, `didn't match node selector` and `didn't match Pod's node affinity/selector`, and the events table of kubectl 1.13.
 
 ## Rules
 
 <!-- rules:start -->
-There are 58 rules.
+There are 73 rules.
 
 | Rule | What it looks for | Kubernetes docs |
 |---|---|---|
@@ -385,12 +396,13 @@ There are 58 rules.
 | `exit-127` | Exit code 127 from a shell: wrong path, or a program missing from the image. | [Define a command and arguments for a container](https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/) |
 | `exit-139` | Exit code 139 (SIGSEGV). | [Determine the reason for pod failure](https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/), [Debug running pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/) |
 | `exit-143` | Exit code 143 (SIGTERM), a normal result of a shutdown request. | [Pod lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/) |
+| `exit-windows` | Large exit codes that Windows itself defines, such as 3221225477 (0xC0000005). | [Windows containers in Kubernetes](https://kubernetes.io/docs/concepts/windows/intro/), [Determine the reason for pod failure](https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/) |
 | `exit-other` | Any other non-zero exit code. | [Determine the reason for pod failure](https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/) |
 | `command-finished` | Exit code 0 with restarts: the command ends instead of staying in the foreground. | [Pod lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/), [Define a command and arguments for a container](https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/) |
 | `start-command-missing` | The runtime reports that the executable was not found. | [Define a command and arguments for a container](https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/), [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/) |
 | `start-permission-denied` | The runtime reports "permission denied" for the start command. | [Define a command and arguments for a container](https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/), [Configure a security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/) |
 | `exec-format-error` | "exec format error" in the logs or in a runtime message. | [Images](https://kubernetes.io/docs/concepts/containers/images/) |
-| `dependency-unreachable` | Connection or name lookup errors in the logs of a failing container. | [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/), [Debug init containers](https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/) |
+| `dependency-unreachable` | Connection or name lookup errors in the logs of a failing container. | [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/), [DNS for services and pods](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/), [Debug init containers](https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/) |
 | `crash-loop-no-detail` | CrashLoopBackOff with no exit code or reason in the pasted text. | [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/), [Pod lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/) |
 | `image-not-found` | The registry answered that the image or tag was not found. | [Images](https://kubernetes.io/docs/concepts/containers/images/) |
 | `image-no-credentials` | The registry asked for credentials or rejected them. | [Pull an image from a private registry](https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/), [Images](https://kubernetes.io/docs/concepts/containers/images/) |
@@ -432,15 +444,29 @@ There are 58 rules.
 | `cronjob-suspended` | A CronJob whose Suspend setting is true. | [CronJob](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/) |
 | `rollout-stuck` | A Deployment that passed its progress deadline (ProgressDeadlineExceeded). | [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/), [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/) |
 | `deployment-unavailable` | The condition MinimumReplicasUnavailable, or a rollout that is still waiting. | [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) |
-| `log-code-missing` | Missing module, class or jar errors from Python, Node.js, Java or Go in the logs. | [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/), [Images](https://kubernetes.io/docs/concepts/containers/images/) |
+| `service-no-endpoints` | A Service whose Endpoints are empty. | [Debug services](https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/), [Service](https://kubernetes.io/docs/concepts/services-networking/service/) |
+| `service-load-balancer-pending` | A Service of type LoadBalancer without an external address. | [Service](https://kubernetes.io/docs/concepts/services-networking/service/) |
+| `ingress-backend-missing` | An Ingress rule whose Service is missing or has no ready pods. | [Ingress](https://kubernetes.io/docs/concepts/services-networking/ingress/), [Debug services](https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/) |
+| `volume-claim-pending` | A PersistentVolumeClaim that stays Pending, with the reason when an event gives one. | [Persistent volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/), [Storage classes](https://kubernetes.io/docs/concepts/storage/storage-classes/) |
+| `autoscaler-no-metrics` | A HorizontalPodAutoscaler with the condition ScalingActive False, or unknown targets. | [Horizontal pod autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/), [Resource management for pods and containers](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) |
+| `autoscaler-at-maximum` | A HorizontalPodAutoscaler with the condition ScalingLimited and the reason TooManyReplicas. | [Horizontal pod autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) |
+| `node-not-ready` | A node with the condition Ready False or Unknown, or the status NotReady. | [Node status](https://kubernetes.io/docs/reference/node/node-status/), [Troubleshooting clusters](https://kubernetes.io/docs/tasks/debug/debug-cluster/) |
+| `node-under-pressure` | A node with MemoryPressure, DiskPressure or PIDPressure. | [Node-pressure eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/), [Node status](https://kubernetes.io/docs/reference/node/node-status/) |
+| `node-cordoned` | A node with SchedulingDisabled, which is what kubectl cordon and drain set. | [Node status](https://kubernetes.io/docs/reference/node/node-status/), [Taints and tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) |
+| `set-pods-missing` | A StatefulSet, DaemonSet or ReplicaSet with fewer running or ready pods than it wants. | [StatefulSets](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/), [DaemonSet](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/) |
+| `windows-version-mismatch` | A Windows container that was built for another Windows version than the node runs. | [Windows containers in Kubernetes](https://kubernetes.io/docs/concepts/windows/intro/), [Assigning pods to nodes](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) |
+| `log-code-missing` | Missing module, class or package errors from Python, Node.js, Java, Go, Ruby, PHP or .NET in the logs. | [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/), [Images](https://kubernetes.io/docs/concepts/containers/images/) |
 | `log-port-in-use` | "Address already in use" errors in the logs. | [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/), [Pod lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/) |
 | `log-runtime-out-of-memory` | Java, Node.js, Go or Python out-of-memory errors in the logs, without OOMKilled. | [Assign memory resources to containers and pods](https://kubernetes.io/docs/tasks/configure-pod-container/assign-memory-resource/), [Resource management for pods and containers](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) |
-| `log-unhandled-error` | A Go panic, a Python traceback or an uncaught Java or Node.js exception in the logs. | [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/), [Determine the reason for pod failure](https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/) |
+| `log-login-refused` | Wrong user or password errors from PostgreSQL, MySQL, SQL Server, Oracle, MongoDB or Redis in the logs. | [Secrets](https://kubernetes.io/docs/concepts/configuration/secret/), [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/) |
+| `log-certificate-rejected` | TLS errors in the logs: an unknown issuer, a self-signed or expired certificate, or the wrong name. | [Secrets](https://kubernetes.io/docs/concepts/configuration/secret/), [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/) |
+| `log-setting-missing` | Log lines that say a required environment variable is not set. | [Configure a pod to use a ConfigMap](https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/), [Secrets](https://kubernetes.io/docs/concepts/configuration/secret/) |
+| `log-unhandled-error` | A Go or Rust panic, a Python traceback or an uncaught Java, Node.js, Ruby, PHP or .NET exception in the logs. | [Debug pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/), [Determine the reason for pod failure](https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/) |
 <!-- rules:end -->
 
 ## Sharing a report
 
-"Copy masked report" on the page and `--share` on the command line replace likely passwords, tokens, IP addresses, private host names and private registry names with placeholders such as `[secret]` and `[host-1]`.
+"Share a masked report" on the page and `--share` on the command line replace likely passwords, tokens, IP addresses, private host names and private registry names with placeholders such as `[secret]` and `[host-1]`.
 
 Masking works by pattern and **can miss things**. It keeps pod, container, namespace and image path names, because the report is hard to follow without them. Read the text before you post it. Without `--share`, the command line output quotes your input as it is.
 
@@ -454,19 +480,19 @@ Masking works by pattern and **can miss things**. It keeps pod, container, names
 
 - It only knows what you paste. Events usually expire after about an hour, so an old failure may have left no trace.
 - A log without its `kubectl logs my-pod` line is tied to a pod only when there is one pod to choose from, or one failing pod.
-- It explains failures of a pod, a Job, a CronJob and a Deployment rollout. It does not check Services, Ingress, DNS, autoscaling or whether the application gives right answers.
-- For a Job that gave up and for a stuck rollout it can only say that the pods failed. The reason is in the pods, so paste one of them too.
-- StatefulSets, DaemonSets and ReplicaSets are read for their events only.
-- Log rules look for common English error text of Python, Node.js, Java and Go programs. A log in another language, another runtime or an unusual format will not match.
+- It finds known problems in the text. It does not test a connection or a name lookup, and it does not know whether the application gives right answers.
+- The YAML of an Ingress does not say whether its Services exist. Paste its describe output.
+- For a Job that gave up, a stuck rollout or a Service without pods, the reason is in the pods. Paste one of them too, and the report links the two.
+- Log rules look for common English error text of Python, Node.js, Java, Go, Ruby, PHP, .NET and Rust programs. A log in another language, another runtime or an unusual format will not match.
 - Messages from storage, network and registry software differ between vendors. The rules cover common wording.
-- Windows containers are not covered.
+- Windows containers: a wrong Windows version and the most common system exit codes are covered. Problems inside Windows itself are not.
 - The rules can be wrong. Run the suggested check before you change anything.
 
 If podpaste gets something wrong, please open an issue with a masked sample.
 
 ## Decisions made for the owner to confirm
 
-These were product choices made while building version 0.2.0. Each took the cautious side and is easy to change.
+These were product choices made while building versions 0.2.0 and 0.3.0. Each took the cautious side and is easy to change.
 
 | Choice | What was chosen | Why, and where to change it |
 |---|---|---|
@@ -478,7 +504,8 @@ These were product choices made while building version 0.2.0. Each took the caut
 | A Job that gave up, and a stuck rollout | Shown as a clue, not a cause | The message only says that the pods failed, not why. |
 | Rolling back a stuck rollout | Offered as a possible fix, marked as changing the cluster | It restores the old version but does not repair the new one. Remove the `fixes` entry of `rollout-stuck` in `src/engine/rules/workloads.ts` to drop it. |
 | A suspended CronJob | Reported with medium confidence | The setting is certain, but it may be intended. |
-| Version | 0.2.0 | New rules and options, nothing removed. In `package.json` and `src/engine/index.ts`. |
+| A volume claim that waits for its first pod | Shown as a clue that says this is normal | Many storage classes work like this, so calling it a fault would be wrong. |
+| Version | 0.3.0 | New rules and options, nothing removed. In `package.json` and `src/engine/index.ts`. |
 
 ## Similar tools
 
@@ -498,6 +525,7 @@ Set up as in [Run it locally](#run-it-locally). The commands you will use:
 | `npm run build` | Builds the command line file into `dist/` and the site into `_site/` |
 | `npm test` | Runs every test. Run the build first, because some tests use the built files |
 | `npm run dev` | Builds, then serves the page at http://localhost:4378 and the docs at http://localhost:4378/docs/ |
+| `npm run shots` | Retakes the pictures in `docs/screenshots/` and the preview picture for shared links. Needs Chrome and a build |
 | `npm run docs` | Rewrites the docs pages, the diagrams and the rule table above from the code |
 
 CI runs the first three on every pull request and every push to `main`. The page tests open the built page in headless Chrome. They are skipped when Chrome is not installed; set `CHROME_PATH` if it is in an unusual place.
@@ -507,15 +535,16 @@ CI runs the first three on every pull request and every push to `main`. The page
 | Path | What is in it |
 |---|---|
 | `src/engine/` | The engine: parser, rules, masking and text output. No page or terminal code. One dependency, the `yaml` parser |
-| `src/engine/rules/` | The rules, grouped by kind of failure. `workloads.ts` has Jobs, CronJobs and rollouts, `logs.ts` the start-up errors found in logs |
+| `src/engine/objects.ts` | What is read from each kind of object that is not a pod |
+| `src/engine/rules/` | The rules, grouped by kind of failure. `workloads.ts` has Jobs, CronJobs and rollouts, `objects.ts` Services, volume claims, autoscalers, nodes and sets, `logs.ts` the start-up errors found in logs |
 | `src/cli.ts` | The command line tool |
-| `src/web/` | The web page |
+| `src/web/` | The web page. `theme.css` has the colours, type and spacing for the page and the docs, `recorder.ts` decides what the lights and the tape show |
 | `test/` | Tests. `cases.ts` has a match and a near miss for every rule |
 | `samples/` | Invented sample input, used by the page and the tests |
 | `docs/` | The docs site, plain HTML, and the diagrams in `docs/diagrams/`. Generated by `npm run docs` |
-| `scripts/` | Build, docs, diagram and sample generators |
+| `scripts/` | Build, docs, diagram, sample and screenshot generators |
 
-The engine can be used on its own:
+The engine can be used on its own. `npm run build` also writes it to `dist/engine.mjs`, one file without dependencies:
 
 ```ts
 import { analyze } from './src/engine/index.ts';

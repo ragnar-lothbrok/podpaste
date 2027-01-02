@@ -20,24 +20,48 @@ const GROUPS: [string, RegExp][] = [
   ['Init containers, volumes, eviction, security and the rest', /./],
 ];
 
-const page = (title: string, current: string, body: string) => `<!doctype html>
+const HOME = 'https://ragnar-lothbrok.github.io/podpaste/';
+const page = (title: string, description: string, current: string, body: string) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>${title} - podpaste docs</title>
+<title>${title}</title>
+<meta name="description" content="${description}">
+<link rel="canonical" href="${HOME}docs/${current.replace('index.html', '')}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="podpaste">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:url" content="${HOME}docs/${current.replace('index.html', '')}">
+<meta property="og:image" content="${HOME}preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The podpaste recorder panel: one cause line, twelve warning lights and a timeline of the crash">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${description}">
+<meta name="twitter:image" content="${HOME}preview.png">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../theme.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
-<header>
-  <a class="brand" href="index.html">podpaste <span>docs</span></a>
+<header class="case">
+  <div>
+  <a class="brand" href="index.html"><img src="../icon.svg" alt="" width="32" height="32">podpaste <span>docs</span></a>
   <nav aria-label="Docs">
 ${[['index.html', 'Overview'], ['index.html#run-locally', 'Run it locally'], ['reference.html', 'Reference'], ['rules.html', 'Rules'], ['../', 'Open the tool'], ['https://github.com/ragnar-lothbrok/podpaste', 'GitHub']]
     .map(([href, label]) => `    <a href="${href}"${href === current ? ' aria-current="page"' : ''}>${label}</a>`).join('\n')}
   </nav>
+    <fieldset class="theme"><legend>Colours</legend>
+      <label><input type="radio" name="theme" id="theme-auto" autocomplete="off" checked>Auto</label>
+      <label><input type="radio" name="theme" id="theme-light" autocomplete="off">Light</label>
+      <label><input type="radio" name="theme" id="theme-dark" autocomplete="off">Dark</label>
+    </fieldset>
+  </div>
 </header>
 <main>
 ${body}
@@ -55,7 +79,7 @@ function rulesPage(): string {
     const rows = mine.map((r) => `    <tr id="${r.id}"><td><code>${r.id}</code></td><td><strong>${esc(r.title)}</strong><br>${esc(r.about)}</td><td>${r.docs.map((d) => `<a href="${d.url}" rel="noopener noreferrer">${esc(d.label)}</a>`).join('<br>')}</td></tr>`);
     return `<h2>${name} <span class="count">${mine.length}</span></h2>\n<div class="scroll"><table>\n  <thead><tr><th>Rule id</th><th>What it reports and what it looks for</th><th>Kubernetes docs</th></tr></thead>\n  <tbody>\n${rows.join('\n')}\n  </tbody>\n</table></div>`;
   });
-  return page('Rules', 'rules.html', `<h1>Rules</h1>
+  return page(`Kubernetes pod errors explained: ${rules.length} rules | podpaste`, 'Every Kubernetes pod failure that podpaste recognises, from CrashLoopBackOff and OOMKilled to image pulls and probes, with links to the official docs.', 'rules.html', `<h1>Kubernetes pod errors and their rules</h1>
 <p class="lead">podpaste has ${rules.length} rules. Each one looks for wording that Kubernetes itself prints, quotes the lines it found, and links the documentation its meaning comes from.</p>
 <p>The rule id appears at the end of every answer and as <code>rule</code> in the JSON report. This page is generated from the rule definitions, so it always matches the code.</p>
 ${sections.join('\n')}`);
@@ -71,8 +95,8 @@ export function generated(): Record<string, string> {
     ...diagramFiles(),
     'README.md': between(readFileSync('README.md', 'utf8'), 'rules', table).replace(/^- \d+ rules for the common failures/m, `- ${rules.length} rules for the common failures`),
     'docs/rules.html': rulesPage(),
-    'docs/index.html': page('Overview', 'index.html', index(rules.length)),
-    'docs/reference.html': page('Reference', 'reference.html', between(reference, 'example', example)),
+    'docs/index.html': page('Kubernetes pod troubleshooting guide | podpaste docs', 'How to find out why a Kubernetes pod is failing from kubectl output alone: what podpaste reads, how it decides, an example answer and a local set-up.', 'index.html', index(rules.length)),
+    'docs/reference.html': page('kubectl output analyzer: CLI and JSON report | podpaste', 'Reference for podpaste: command line options, exit codes for CI, input formats, the JSON report fields and the TypeScript engine you can call yourself.', 'reference.html', between(reference, 'example', example)),
   };
 }
 

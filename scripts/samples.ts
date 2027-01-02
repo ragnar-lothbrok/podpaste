@@ -1,7 +1,7 @@
 // Writes the sample files used by the page and by the tests. Run: node scripts/samples.ts
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { EVENTS_NEW, POD_YAML } from '../test/fixtures.ts';
-import { crashed, describeDeployment, describeJob, describePod, normal, ready, sched, waiting, warn } from '../test/helpers.ts';
+import { crashed, describeClaim, describeDeployment, describeJob, describePod, describeService, normal, ready, sched, waiting, warn } from '../test/helpers.ts';
 
 const assigned = (name: string) => normal('Scheduled', `Successfully assigned shop/${name} to node-a`, 'default-scheduler');
 const files: Record<string, string> = {
@@ -29,6 +29,10 @@ const files: Record<string, string> = {
     'web-7c9d8b6f5-b7x3m       1/1     Running            0             2d',
     'web-7c9d8b6f5-jt6pd       1/1     Running            0             2d',
     '', '$ kubectl describe deployment web -n shop', describeDeployment({ progressing: 'timeout' })].join('\n'),
+  'service-without-pods.txt': `$ kubectl describe service web -n shop\n${describeService({ endpoints: '' })}`,
+  'claim-and-pod.txt': ['$ kubectl describe pod db-0 -n shop',
+    describePod({ name: 'db-0', owner: 'StatefulSet/db', node: null, status: 'Pending', containers: [{ name: 'db', image: 'registry.example.com/shop/db:16', state: { is: 'Waiting' } }], events: [sched('0/3 nodes are available: pod has unbound immediate PersistentVolumeClaims. preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling.')] }),
+    '$ kubectl describe pvc data-db-0 -n shop', describeClaim({ events: [warn('ProvisioningFailed', 'storageclass.storage.k8s.io "fast" not found', 'persistentvolume-controller')] })].join('\n'),
   'python-crash.txt': ['$ kubectl describe pod importer-7b9c5d6f4-x2n8k -n shop',
     describePod({ name: 'importer-7b9c5d6f4-x2n8k', owner: 'ReplicaSet/importer-7b9c5d6f4', containers: [crashed(1, 'Error', { name: 'importer', image: 'registry.example.com/shop/importer:0.9' })] }),
     '$ kubectl logs importer-7b9c5d6f4-x2n8k --previous -n shop', 'Traceback (most recent call last):', '  File "/app/main.py", line 3, in <module>', '    import psycopg2', "ModuleNotFoundError: No module named 'psycopg2'", ''].join('\n'),

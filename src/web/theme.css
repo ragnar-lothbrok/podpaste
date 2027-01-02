@@ -1,0 +1,54 @@
+/* The podpaste theme: a flight recorder. The case is recorder orange, the face is black with warning lights.
+   Shared by the page and the docs. Light and dark come from light-dark(), so the switch only sets color-scheme. */
+:root {
+  color-scheme: light dark;
+  /* Surfaces and text */
+  --bg: light-dark(#dfe2dd, #101315); --panel: light-dark(#f8f8f4, #1a1f22); --code: light-dark(#ebece6, #101315);
+  --ink: light-dark(#16191b, #e9e7e0); --soft: light-dark(#4d5457, #a9b0b1); --line: light-dark(#b9beb8, #384046);
+  /* Recorder orange: the case, and links and buttons */
+  --case: light-dark(#f2701d, #e0631a); --on-case: #16110c;
+  --accent: light-dark(#a63a06, #ff9a57); --on-accent: light-dark(#ffffff, #1a0f07); --mark: light-dark(#fbe6d6, #33251b);
+  --warn-bg: light-dark(#ffdf8f, #574100); --warn-ink: light-dark(#4a3300, #ffe09a);
+  /* The instrument face is dark in both themes */
+  --face: light-dark(#171b1e, #07090a); --face-ink: #f1efe8; --face-soft: #a5aeb1; --face-line: #3b4449;
+  --lamp-off: #232a2e; --cause: #d22f20; --on-cause: #ffffff; --clue: #ffb52e; --on-clue: #1b1303; --ok: #53c684; --on-ok: #06180d; --fault: #ff7b66;
+  /* Type */
+  --display: "DIN Alternate", Bahnschrift, "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  /* Spacing, corners, motion */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px; --s7: 64px;
+  --r: 3px; --fast: .18s;
+}
+:root:has(#theme-light:checked) { color-scheme: light; }
+:root:has(#theme-dark:checked) { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 var(--body); }
+a { color: var(--accent); text-underline-offset: 3px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; text-wrap: balance; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+code, pre, textarea { font-family: var(--mono); font-size: .8125rem; line-height: 1.5; }
+[hidden] { display: none !important; }
+
+/* The case: one orange bar across the top */
+.case { background: var(--case); color: var(--on-case); border-bottom: 3px solid var(--on-case); }
+.case > div { max-width: 1440px; margin: 0 auto; padding: var(--s2) var(--s5); display: flex; align-items: center; gap: var(--s1) var(--s5); flex-wrap: wrap; }
+.case a { color: inherit; }
+.case :focus-visible { outline-color: var(--on-case); }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; margin-right: auto; font: 700 1.375rem/1 var(--display); text-decoration: none; }
+.brand span { font-weight: 400; }
+.case nav { display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
+.case nav a { display: inline-flex; align-items: center; min-height: 40px; font-weight: 600; font-size: .9375rem; text-decoration: none; }
+.case nav a:hover, .case nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 3px; }
+.theme { display: flex; margin: 0; padding: 0; border: 2px solid var(--on-case); border-radius: var(--r); }
+.theme legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.theme label { position: relative; display: grid; place-items: center; min-height: 36px; padding: 0 10px; font-size: .8125rem; font-weight: 700; cursor: pointer; }
+.theme input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.theme label:has(:checked) { background: var(--on-case); color: #ffffff; }
+.theme label:has(:focus-visible) { outline: 3px solid var(--on-case); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .case > div { padding-inline: var(--s4); }
+  .case nav { order: 3; width: 100%; }
+  .theme label { min-height: 40px; }
+}

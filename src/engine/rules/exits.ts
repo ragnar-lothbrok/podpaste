@@ -17,6 +17,22 @@ const livenessKill = (ctx: Context, name: string) =>
 
 const more = (ctx: Context, c: Container) => [ctx.logs(c.name, true, 'Shows what the container printed in the run that failed.')];
 
+/** Status codes of Windows. kubectl prints them as a large number, or as a negative one. */
+const WINDOWS: Record<string, [title: string, explanation: string, role: 'cause' | 'clue']> = {
+  '0xC0000005': ['the program read memory it may not use', 'This is an access violation, the Windows form of a segmentation fault. It is a bug in the program or in a native library it loads.', 'clue'],
+  '0xC0000135': ['a DLL the program needs is missing', 'The program did not start because Windows could not find a library. Small images such as Nano Server leave out many of them. Install what the program needs, for example the Visual C++ runtime, or use the Server Core image.', 'cause'],
+  '0xC0000139': ['a DLL is there, but in the wrong version', 'The program asked a library for a function it does not have. The image holds another version of the library than the program was built for.', 'cause'],
+  '0xC0000142': ['a DLL failed to start', 'A library the program loads could not set itself up. This often means that the image lacks a part of Windows the library needs.', 'cause'],
+  '0xC000013A': ['the program was told to stop', 'Windows sends this when a container is stopped, much like Ctrl+C. It is normal during a rollout.', 'clue'],
+  '0xC0000409': ['the program stopped itself after it found damaged memory', 'Programs also use this code to end at once on an error they do not expect.', 'clue'],
+  '0xE0434352': ['a .NET program stopped on an error it did not handle', 'The log has the name of the exception and where it happened.', 'clue'],
+};
+function windowsCode(n: number): [hex: string, title: string, explanation: string, role: 'cause' | 'clue'] | undefined {
+  const hex = `0x${(n >>> 0).toString(16).toUpperCase()}`;
+  const known = WINDOWS[hex];
+  return known && [hex, ...known];
+}
+
 export const exitRules: Rule[] = [
   {
     id: 'oom-killed',
@@ -143,11 +159,27 @@ export const exitRules: Rule[] = [
     }),
   },
   {
+    id: 'exit-windows',
+    title: 'A Windows program stopped with a system error code',
+    about: 'Large exit codes that Windows itself defines, such as 3221225477 (0xC0000005).',
+    docs: [docs.windows, docs.failureReason],
+    check: (ctx) => appExits(ctx, (n) => windowsCode(n) !== undefined).map(({ c, s, code }) => {
+      const [hex, title, explanation, role] = windowsCode(code)!;
+      return {
+        container: c.name, role, title: `Exit code ${code}: ${title}`,
+        explanation: `${code} is ${hex} in the form Windows documents it. ${explanation}`,
+        confidence: role === 'cause' ? ['medium', 'Windows defines this code, so what happened is certain. Which file or line is not in the code.'] : ['low', 'The code says how it ended and not why.'],
+        evidence: [...exitEvidence(s), ...ctx.logHits(ERROR_LINE, c.name)],
+        next: more(ctx, c),
+      };
+    }),
+  },
+  {
     id: 'exit-other',
     title: 'The container exited with an error code of its own',
     about: 'Any other non-zero exit code.',
     docs: [docs.failureReason],
-    check: (ctx) => appExits(ctx, (n) => ![0, 1, 126, 127, 137, 139, 143].includes(n)).map(({ c, s, code }) => ({
+    check: (ctx) => appExits(ctx, (n) => ![0, 1, 126, 127, 137, 139, 143].includes(n) && !windowsCode(n)).map(({ c, s, code }) => ({
       container: c.name, role: 'clue',
       title: `Exit code ${code}: the container stopped with an error`,
       explanation: code > 128 && code < 160
@@ -243,19 +275,27 @@ export const exitRules: Rule[] = [
     id: 'dependency-unreachable',
     title: 'The application could not reach something it depends on',
     about: 'Connection or name lookup errors in the logs of a failing container.',
-    docs: [docs.debugPods, docs.init],
+    docs: [docs.debugPods, docs.dns, docs.init],
     check: (ctx) => {
       if (ctx.healthy) return [];
       const hits = ctx.logHits(/\b(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN)\b|connection refused|no such host|could not translate host name|Temporary failure in name resolution|UnknownHostException|Name or service not known/i);
       if (!hits.length) return [];
       const failing = ctx.exits().find((e) => e.code !== 0);
+      const lines = hits.map((h) => ctx.lines[h[0]].text).join('\n');
+      const unknown = /ENOTFOUND|no such host|could not translate host name|UnknownHostException|Name or service not known/i.test(lines);
+      const noAnswer = /EAI_AGAIN|Temporary failure in name resolution/i.test(lines);
       return [{
         container: failing?.c.name,
-        explanation: 'The log shows a failed connection or name lookup. If the application exits when a database or service is not ready, the pod will keep restarting until that service answers.',
+        title: unknown || noAnswer ? 'The application could not look up a host name' : undefined,
+        explanation: noAnswer ? 'The name server of the cluster gave no answer, so the name itself may be right. If other pods have the same problem, look at the cluster DNS. If only this one does, a network policy may block its DNS traffic.'
+          : unknown ? 'The name server answered that this host name does not exist. Either the Service is not there, the name has a typing mistake, or the Service is in another namespace. A short name such as "db" only works inside one namespace. From another one, use "db.<namespace>".'
+            : 'The log shows a failed connection. If the application exits when a database or service is not ready, the pod will keep restarting until that service answers.',
         confidence: failing ? ['medium', 'The container also exited with an error, which fits, but the log line alone does not prove it caused the exit.'] : ['low', 'Only the log was pasted, so it is not known whether the container stopped because of this.'],
         evidence: [...hits, failing?.s.exitCode?.span],
         next: [
           look(`kubectl get service,endpointslices -n ${ctx.ns}`, 'Checks that the service exists and has ready addresses behind it.'),
+          ...(noAnswer ? [look('kubectl get pods -n kube-system -l k8s-app=kube-dns', 'The DNS pods of most clusters have this label. They must be running and ready.')] : []),
+          ...(unknown ? [look('kubectl get service -A', 'Shows whether the Service lives in another namespace.')] : []),
           ...(failing ? [ctx.logs(failing.c.name, true, 'Confirms this is the last thing logged before the exit.')] : [ctx.describe('Shows whether the container is restarting.')]),
         ],
       }];

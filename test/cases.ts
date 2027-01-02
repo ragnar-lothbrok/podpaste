@@ -1,4 +1,4 @@
-import { crashed, describeCronJob, describeDeployment, describeJob, describePod, normal, ready, sched, waiting, warn, type Ct } from './helpers.ts';
+import { crashed, describeAutoscaler, describeClaim, describeCronJob, describeDaemonSet, describeDeployment, describeIngress, describeJob, describeNode, describePod, describeService, describeStatefulSet, normal, ready, sched, waiting, warn, type Ct } from './helpers.ts';
 
 /** For each rule: text that must match, and close text that must not. */
 export interface Case { match: Record<string, string>; miss: Record<string, string> }
@@ -363,6 +363,9 @@ export const cases: Record<string, Case> = {
   },
   'log-code-missing': {
     match: {
+      ruby: `${crash(1)}\n<internal:/usr/local/lib/ruby/3.3.0/rubygems/core_ext/kernel_require.rb>:136:in 'Kernel#require': cannot load such file -- pg (LoadError)`,
+      php: `${crash(255)}\nPHP Fatal error:  Uncaught Error: Failed opening required '/app/vendor/autoload.php' (include_path='.:/usr/share/php')`,
+      dotnet: `${crash(150)}\nYou must install or update .NET to run this application.`,
       python: `${crash(1)}\nTraceback (most recent call last):\n  File "/app/main.py", line 3, in <module>\n    import psycopg2\nModuleNotFoundError: No module named 'psycopg2'`,
       node: `${crash(1)}\nError: Cannot find module 'express'\nRequire stack:\n- /app/server.js`,
       java: `${crash(1)}\nError: Could not find or load main class com.example.shop.Api\nCaused by: java.lang.ClassNotFoundException: com.example.shop.Api`,
@@ -371,6 +374,137 @@ export const cases: Record<string, Case> = {
     miss: {
       'pod is fine': `${describePod({ containers: [ready] })}\nwarn: Cannot find module 'fsevents', using fallback`,
       'other lookup': `${crash(1)}\nError: Cannot find user 'module-owner'`,
+    },
+  },
+  'service-no-endpoints': {
+    match: {
+      describe: describeService({ endpoints: '' }),
+      'kubectl 1.27': describeService({ endpoints: '<none>' }),
+      'no selector': describeService({ endpoints: '<none>', selector: '<none>' }),
+    },
+    miss: { 'has pods': describeService(), 'external name': describeService({ type: 'ExternalName', endpoints: '<none>' }), 'app text': `${crash(1)}\nwarn: service has no Endpoints: retrying` },
+  },
+  'service-load-balancer-pending': {
+    match: {
+      describe: describeService({ type: 'LoadBalancer' }),
+      'driver failed': describeService({ type: 'LoadBalancer', events: [warn('SyncLoadBalancerFailed', 'Error syncing load balancer: failed to ensure load balancer: quota for addresses is used up', 'service-controller')] }),
+      table: 'NAME   TYPE           CLUSTER-IP     EXTERNAL-IP   PORT(S)        AGE\nweb    LoadBalancer   10.96.12.4     <pending>     80:31544/TCP   14m\napi    ClusterIP      10.96.12.9     <none>        80/TCP         9d',
+      yaml: 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\n  namespace: shop\nspec:\n  type: LoadBalancer\nstatus:\n  loadBalancer: {}\n',
+    },
+    miss: {
+      'has an address': describeService({ type: 'LoadBalancer', ingress: '203.0.113.5' }),
+      'table, has an address': 'NAME   TYPE           CLUSTER-IP     EXTERNAL-IP   PORT(S)        AGE\nweb    LoadBalancer   10.96.12.4     203.0.113.5   80:31544/TCP   14m',
+      'not applied yet': 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  type: LoadBalancer\n',
+      'another type': describeService(),
+    },
+  },
+  'ingress-backend-missing': {
+    match: {
+      'no such service': describeIngress('web:80 (<error: services "web" not found>)'),
+      'kubectl 1.27': describeIngress('web:80 (<error: endpoints "web" not found>)'),
+      'no pods': describeIngress('web:80 ()'),
+    },
+    miss: { works: describeIngress('web:80 (10.244.1.23:8080)'), 'default of old versions': describeIngress('web:80 (10.244.1.23:8080)', 'default-http-backend:80 (<error: endpoints "default-http-backend" not found>)') },
+  },
+  'volume-claim-pending': {
+    match: {
+      'no class': describeClaim({ storageClass: '', events: [normal('FailedBinding', 'no persistent volumes available for this claim and no storage class is set', 'persistentvolume-controller')] }),
+      'unknown class': describeClaim({ events: [warn('ProvisioningFailed', 'storageclass.storage.k8s.io "fast" not found', 'persistentvolume-controller')] }),
+      'driver error': describeClaim({ events: [warn('ProvisioningFailed', 'failed to provision volume with StorageClass "fast": rpc error: code = ResourceExhausted desc = volume limit reached', 'disk.csi.example.com')] }),
+      'waits for a pod': describeClaim({ events: [normal('WaitForFirstConsumer', 'waiting for first consumer to be created before binding', 'persistentvolume-controller')] }),
+      'waits for a driver': describeClaim({ events: [normal('ExternalProvisioning', 'Waiting for a volume to be created either by the external provisioner \'disk.csi.example.com\' or manually by the system administrator.', 'persistentvolume-controller')] }),
+      table: 'NAME        STATUS    VOLUME   CAPACITY   ACCESS MODES   STORAGECLASS   AGE\ndata-db-0   Pending                                      fast           14m',
+      yaml: 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data-db-0\n  namespace: shop\nspec:\n  storageClassName: fast\nstatus:\n  phase: Pending\n',
+      events: 'LAST SEEN   TYPE      REASON               OBJECT                            MESSAGE\n12s         Warning   ProvisioningFailed   persistentvolumeclaim/data-db-0   storageclass.storage.k8s.io "fast" not found',
+    },
+    miss: {
+      bound: describeClaim({ status: 'Bound', events: [warn('ProvisioningFailed', 'failed to provision volume with StorageClass "fast": rpc error: code = Unavailable desc = try again', 'disk.csi.example.com')] }),
+      'table, bound': 'NAME        STATUS   VOLUME     CAPACITY   ACCESS MODES   STORAGECLASS   AGE\ndata-db-0   Bound    pvc-4f1c   10Gi       RWO            fast           9d',
+    },
+  },
+  'autoscaler-no-metrics': {
+    match: {
+      'no request': describeAutoscaler({ current: '<unknown>', active: 'False   FailedGetResourceMetric  the HPA was unable to compute the replica count: failed to get cpu utilization: missing request for cpu in container app of Pod web-5d4f6c7b8-q9w2r' }),
+      'no metrics-server': describeAutoscaler({ current: '<unknown>', events: [warn('FailedGetResourceMetric', 'failed to get cpu utilization: unable to get metrics for resource cpu: unable to fetch metrics from resource metrics API: the server could not find the requested resource (get pods.metrics.k8s.io)', 'horizontal-pod-autoscaler')] }),
+      table: 'NAME   REFERENCE        TARGETS              MINPODS   MAXPODS   REPLICAS   AGE\nweb    Deployment/web   cpu: <unknown>/70%   2         10        2          5m',
+    },
+    miss: { works: describeAutoscaler(), 'table, works': 'NAME   REFERENCE        TARGETS        MINPODS   MAXPODS   REPLICAS   AGE\nweb    Deployment/web   cpu: 41%/70%   2         10        2          5m' },
+  },
+  'autoscaler-at-maximum': {
+    match: { describe: describeAutoscaler({ limited: 'True    TooManyReplicas   the desired replica count is more than the maximum replica count' }) },
+    miss: { 'in range': describeAutoscaler(), 'at the minimum': describeAutoscaler({ limited: 'True    TooFewReplicas    the desired replica count is less than the minimum replica count' }) },
+  },
+  'node-not-ready': {
+    match: {
+      'no contact': describeNode({ ready: 'NodeStatusUnknown            Kubelet stopped posting node status.' }),
+      network: describeNode({ ready: 'KubeletNotReady              container runtime network not ready: NetworkReady=false reason:NetworkPluginNotReady message:Network plugin returns error: cni plugin not initialized' }),
+      table: 'NAME     STATUS     ROLES    AGE   VERSION\nnode-a   Ready      <none>   32d   v1.31.2\nnode-b   NotReady   <none>   32d   v1.31.2',
+      yaml: 'apiVersion: v1\nkind: Node\nmetadata:\n  name: node-b\nstatus:\n  conditions:\n  - type: Ready\n    status: "Unknown"\n    reason: NodeStatusUnknown\n    message: Kubelet stopped posting node status.\n',
+    },
+    miss: { ready: describeNode(), 'table, ready': 'NAME     STATUS   ROLES    AGE   VERSION\nnode-a   Ready    <none>   32d   v1.31.2', 'closed on purpose': describeNode({ cordoned: true }) },
+  },
+  'node-under-pressure': {
+    match: { disk: describeNode({ disk: 'KubeletHasDiskPressure       kubelet has disk pressure' }) },
+    miss: { fine: describeNode(), 'no contact': describeNode({ ready: 'NodeStatusUnknown            Kubelet stopped posting node status.' }) },
+  },
+  'node-cordoned': {
+    match: { describe: describeNode({ cordoned: true }), table: 'NAME     STATUS                     ROLES    AGE   VERSION\nnode-b   Ready,SchedulingDisabled   <none>   32d   v1.31.2', yaml: 'apiVersion: v1\nkind: Node\nmetadata:\n  name: node-b\nspec:\n  unschedulable: true\n' },
+    miss: { open: describeNode() },
+  },
+  'set-pods-missing': {
+    match: {
+      statefulset: describeStatefulSet(1),
+      daemonset: describeDaemonSet(2),
+      yaml: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: db\n  namespace: shop\nspec:\n  replicas: 3\nstatus:\n  replicas: 1\n',
+      replicaset: 'Name:           web-5d4f6c7b8\nNamespace:      shop\nSelector:       app=web\nControlled By:  Deployment/web\nReplicas:       1 current / 3 desired\nPods Status:    0 Running / 1 Waiting / 0 Succeeded / 0 Failed\nEvents:         <none>',
+    },
+    miss: {
+      complete: describeStatefulSet(3), 'on every node': describeDaemonSet(3),
+      'not applied yet': 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: db\nspec:\n  replicas: 3\n',
+      'refused, which says more': describeStatefulSet(0, [warn('FailedCreate', 'create Pod db-0 in StatefulSet db failed error: pods "db-0" is forbidden: exceeded quota: team, requested: pods=1, used: pods=4, limited: pods=4', 'statefulset-controller')]),
+    },
+  },
+  'windows-version-mismatch': {
+    match: {
+      start: stuck('Failed', 'Error: failed to create containerd task: failed to create shim task: hcs::CreateComputeSystem app: The container operating system does not match the host operating system.: unknown'),
+      pull: pull('rpc error: code = NotFound desc = failed to pull and unpack image "registry.example.com/shop/api:2.3.1": no matching manifest for windows/amd64 10.0.20348 in the manifest list entries'),
+    },
+    miss: { 'linux, other cpu': pull('no matching manifest for linux/arm64/v8 in the manifest list entries'), recovered: describePod({ containers: [ready], events: [warn('Failed', 'The container operating system does not match the host operating system.')] }) },
+  },
+  'exit-windows': {
+    match: { 'missing dll': crash(3221225781), 'access violation': crash(3221225477), negative: crash(-1073741515), '.net': crash(3762504530) },
+    miss: { 'own code': crash(3), 'linux signal': crash(139) },
+  },
+  'log-login-refused': {
+    match: {
+      postgres: `${crash(1)}\nFATAL:  password authentication failed for user "shop"`,
+      mysql: `${crash(1)}\nERROR 1045 (28000): Access denied for user 'shop'@'10.244.1.23' (using password: YES)`,
+      redis: `${crash(1)}\nReplyError: WRONGPASS invalid username-password pair or user is disabled.`,
+      mongodb: `${crash(1)}\nMongoServerError: Authentication failed.`,
+    },
+    miss: { 'pod is fine': `${describePod({ containers: [ready] })}\nwarn: password authentication failed for user "guest", asking again`, 'web login': `${crash(1)}\ninfo: login page served to user 81` },
+  },
+  'log-certificate-rejected': {
+    match: {
+      go: `${crash(1)}\nGet "https://billing.example.com": tls: failed to verify certificate: x509: certificate signed by unknown authority`,
+      node: `${crash(1)}\nError: unable to verify the first certificate`,
+      java: `${crash(1)}\nCaused by: sun.security.validator.ValidatorException: PKIX path building failed`,
+      python: `${crash(1)}\nssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1006)`,
+    },
+    miss: {
+      'the image pull': `${describePod({ status: 'Pending', containers: [waiting('ImagePullBackOff')] })}\nFailed to pull image "registry.example.com/shop/api:2.3.1": tls: failed to verify certificate: x509: certificate signed by unknown authority`,
+      'app text': `${crash(1)}\ninfo: certificate loaded, valid for 81 days`,
+    },
+  },
+  'log-setting-missing': {
+    match: {
+      named: `${crash(1)}\nError: environment variable DATABASE_URL is not set`,
+      short: `${crash(1)}\nconfig: PAYMENT_API_KEY is required`,
+      shell: `${crash(1)}\n/app/start.sh: line 4: DATABASE_URL: missing environment variable`,
+    },
+    miss: {
+      'pod is fine': `${describePod({ containers: [ready] })}\nwarn: LOG_LEVEL is not set, using info`,
+      'form field': `${crash(1)}\nvalidation: field postcode is required`,
     },
   },
   'log-port-in-use': {
@@ -398,6 +532,10 @@ export const cases: Record<string, Case> = {
   },
   'log-unhandled-error': {
     match: {
+      rust: `${crash(101)}\nthread 'main' panicked at src/main.rs:14:31:\ncalled \`Result::unwrap()\` on an \`Err\` value: NotPresent`,
+      ruby: `${crash(1)}\n/app/worker.rb:12:in 'Hash#fetch': key not found: "QUEUE" (KeyError)`,
+      php: `${crash(255)}\nPHP Fatal error:  Uncaught TypeError: cart_total(): Argument #1 must be of type array`,
+      dotnet: `${crash(3762504530)}\nUnhandled exception. System.InvalidOperationException: The queue name is empty.\n   at Shop.Worker.Main()`,
       go: `${crash(2)}\npanic: runtime error: invalid memory address or nil pointer dereference\n[signal SIGSEGV: segmentation violation code=0x1 addr=0x0 pc=0x4a1f2c]\n\ngoroutine 1 [running]:\nmain.main()`,
       python: `${crash(1)}\nTraceback (most recent call last):\n  File "/app/main.py", line 41, in <module>\n    port = int(os.environ["PORT"])\nKeyError: 'PORT'`,
       java: `${crash(1)}\nException in thread "main" java.lang.IllegalStateException: Failed to load ApplicationContext\nCaused by: java.io.FileNotFoundException: /etc/shop/application.yaml (No such file or directory)`,

@@ -1,0 +1,64 @@
+$ kubectl describe pod db-0 -n shop
+Name:         db-0
+Namespace:    shop
+Priority:     0
+Service Account:  default
+Node:         <none>
+Start Time:   Tue, 08 Dec 2026 10:13:58 +0000
+Labels:       app=api
+              pod-template-hash=6d5f9c7b8
+Annotations:  <none>
+Status:       Pending
+IP:           10.244.1.23
+IPs:
+  IP:           10.244.1.23
+Controlled By:  StatefulSet/db
+Containers:
+  db:
+    Container ID:   containerd://4f1c0e
+    Image:          registry.example.com/shop/db:16
+    Image ID:       
+    Port:           8080/TCP
+    Host Port:      0/TCP
+    State:          Waiting
+    Ready:          False
+    Restart Count:  0
+    Environment:    <none>
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-x7k2p (ro)
+Conditions:
+  Type              Status
+  Initialized       True 
+  Ready             False 
+  ContainersReady   False 
+  PodScheduled      False 
+Volumes:
+  kube-api-access-x7k2p:
+    Type:                    Projected (a volume that contains injected data from multiple sources)
+    TokenExpirationSeconds:  3607
+QoS Class:       Burstable
+Node-Selectors:  <none>
+Tolerations:     node.kubernetes.io/not-ready:NoExecute op=Exists for 300s
+                 node.kubernetes.io/unreachable:NoExecute op=Exists for 300s
+Events:
+  Type     Reason     Age                From               Message
+  ----     ------     ----               ----               -------
+  Warning  FailedScheduling  12s (x3 over 58s)  default-scheduler  0/3 nodes are available: pod has unbound immediate PersistentVolumeClaims. preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling.
+
+$ kubectl describe pvc data-db-0 -n shop
+Name:          data-db-0
+Namespace:     shop
+StorageClass:  fast
+Status:        Pending
+Volume:        
+Labels:        app=db
+Annotations:   <none>
+Finalizers:    [kubernetes.io/pvc-protection]
+Capacity:      
+Access Modes:  
+VolumeMode:    Filesystem
+Used By:       db-0
+Events:
+  Type     Reason     Age                From               Message
+  ----     ------     ----               ----               -------
+  Warning  ProvisioningFailed  12s (x3 over 58s)  persistentvolume-controller  storageclass.storage.k8s.io "fast" not found

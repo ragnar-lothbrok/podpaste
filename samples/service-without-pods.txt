@@ -1,0 +1,17 @@
+$ kubectl describe service web -n shop
+Name:                     web
+Namespace:                shop
+Labels:                   app=web
+Annotations:              <none>
+Selector:                 app=web,tier=front
+Type:                     ClusterIP
+IP Family Policy:         SingleStack
+IP Families:              IPv4
+IP:                       10.96.12.4
+IPs:                      10.96.12.4
+Port:                     http  80/TCP
+TargetPort:               8080/TCP
+Endpoints:                
+Session Affinity:         None
+Internal Traffic Policy:  Cluster
+Events:  <none>

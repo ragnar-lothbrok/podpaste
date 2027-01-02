@@ -1,23 +1,21 @@
 import { Context, type Match, type Rule } from './context.ts';
 import { parse, podIsHealthy } from './parse.ts';
+import { relate } from './relate.ts';
 import { rules } from './rules/index.ts';
+import { isAbout } from './same.ts';
 import type { Command, Evidence, Finding, Input, Line, Pod, Report, Span } from './types.ts';
 
 export * from './types.ts';
 export type { Context, Match, Rule } from './context.ts';
 export { parse } from './parse.ts';
 export { Masker, maskReport, MASK_NOTICE } from './mask.ts';
-export { renderText, podSummary, SUMMARY_FROM, CHANGES, type Paint, type SummaryRow } from './render.ts';
-export { rules };
+export { renderText, renderMarkdown, place, podSummary, SUMMARY_FROM, CHANGES, type Paint, type SummaryRow } from './render.ts';
+export { isAbout, rules };
 
 export const NAME = 'podpaste';
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 const LEVELS = { high: 0, medium: 1, low: 2 } as const;
-
-/** Two namespaces can hold pods with the same name, so both have to match. */
-export const isAbout = (f: { pod?: string; namespace?: string }, p: { name?: string; namespace?: string }) =>
-  f.pod !== undefined && f.pod === p.name && f.namespace === p.namespace;
 
 /** Reads pasted kubectl output and returns what it explains. Runs offline and has no side effects. */
 export function analyze(input: string | Input[], ruleSet: Rule[] = rules): Report {
@@ -30,6 +28,8 @@ export function analyze(input: string | Input[], ruleSet: Rule[] = rules): Repor
     for (const rule of ruleSet) for (const match of rule.check(ctx)) findings.push(finding(rule, match, ctx, lines));
   }
   findings.sort((a, b) => (a.role === b.role ? 0 : a.role === 'cause' ? -1 : 1) || LEVELS[a.confidence.level] - LEVELS[b.confidence.level]);
+
+  relate(findings, pods);
 
   const notes: string[] = [];
   const named = pods.filter((p) => p.name);
@@ -48,6 +48,17 @@ export function analyze(input: string | Input[], ruleSet: Rule[] = rules): Repor
     }),
     findings, askFor: askFor(contexts, findings, detected.map((d) => d.kind)), notes,
   };
+}
+
+/** The part of a report that is about one pod, with the findings that explain it. The name can have a namespace in front, as in `shop/web-1`. */
+export function onlyPod(report: Report, wanted: string): Report | undefined {
+  const [name, namespace] = wanted.split('/').reverse();
+  const pods = report.pods.filter((p) => p.name === name && (!namespace || p.namespace === namespace));
+  if (!pods.length) return undefined;
+  const mine = report.findings.filter((f) => pods.some((p) => isAbout(f, p)));
+  const why = mine.flatMap((f) => f.explainedBy ?? []);
+  const findings = report.findings.filter((f) => mine.includes(f) || why.some((r) => r.rule === f.rule && r.pod === f.pod && r.object === f.object && r.namespace === f.namespace));
+  return { ...report, pods, findings };
 }
 
 function finding(rule: Rule, m: Match, ctx: Context, lines: Line[]): Finding {

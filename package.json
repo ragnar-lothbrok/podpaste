@@ -1,8 +1,21 @@
 {
   "name": "podpaste",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Explains why a Kubernetes pod is failing from pasted kubectl output. No cluster access needed.",
+  "description": "Kubernetes pod troubleshooting: paste kubectl output and see why a pod is failing. No cluster access needed.",
+  "keywords": [
+    "kubernetes",
+    "kubectl",
+    "troubleshooting",
+    "debugging",
+    "crashloopbackoff",
+    "oomkilled",
+    "imagepullbackoff",
+    "pod",
+    "devops",
+    "sre",
+    "cli"
+  ],
   "type": "module",
   "license": "MIT",
   "author": "Raghunandan Gupta",
@@ -14,12 +27,15 @@
     "podpaste": "dist/podpaste.mjs"
   },
   "exports": {
-    ".": "./src/engine/index.ts"
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/engine.mjs"
+    }
   },
   "files": [
     "dist",
-    "src",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
@@ -27,10 +43,13 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "types": "tsc -p tsconfig.types.json",
+    "prepack": "npm run build && npm run types",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "docs": "node scripts/docs.ts",
-    "dev": "node scripts/build.mjs --serve"
+    "dev": "node scripts/build.mjs --serve",
+    "shots": "node scripts/shots.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

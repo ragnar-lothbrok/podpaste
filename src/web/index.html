@@ -5,16 +5,52 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Paste kubectl output and see why a Kubernetes pod is failing, with the lines that show it. No cluster access. Nothing leaves your browser.">
-<title>podpaste: why is this pod failing?</title>
+<title>Why is my Kubernetes pod failing? Paste kubectl | podpaste</title>
+<meta name="description" content="Paste kubectl output and see why a Kubernetes pod is failing: CrashLoopBackOff, OOMKilled, ImagePullBackOff and more. Nothing leaves your browser.">
+<link rel="canonical" href="https://ragnar-lothbrok.github.io/podpaste/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="podpaste">
+<meta property="og:title" content="Why is my Kubernetes pod failing?">
+<meta property="og:description" content="Paste kubectl output and get the cause, the lines that show it and the next command. No cluster access, nothing leaves your browser.">
+<meta property="og:url" content="https://ragnar-lothbrok.github.io/podpaste/">
+<meta property="og:image" content="https://ragnar-lothbrok.github.io/podpaste/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The podpaste recorder panel: one cause line, twelve warning lights and a timeline of the crash">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Why is my Kubernetes pod failing?">
+<meta name="twitter:description" content="Paste kubectl output and get the cause, the lines that show it and the next command.">
+<meta name="twitter:image" content="https://ragnar-lothbrok.github.io/podpaste/preview.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "podpaste",
+  "url": "https://ragnar-lothbrok.github.io/podpaste/",
+  "description": "Explains why a Kubernetes pod is failing from pasted kubectl output. Runs in the browser and never contacts a cluster.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Any, in a current web browser",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "license": "https://github.com/ragnar-lothbrok/podpaste/blob/main/LICENSE"
+}
+</script>
 <script type="module" src="app.js"></script>
 </head>
 <body>
-<header>
-  <a class="brand" href="./"><img src="icon.svg" alt="" width="28" height="28">podpaste</a>
-  <nav><a href="#rules-list">Rules</a><a href="#cli">Command line</a><a href="docs/">Docs</a><a href="https://github.com/ragnar-lothbrok/podpaste">GitHub</a></nav>
+<header class="case">
+  <div>
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">podpaste</a>
+    <nav aria-label="Main"><a href="#how">How to use it</a><a href="#rules-list">Rules</a><a href="docs/">Docs</a><a href="https://github.com/ragnar-lothbrok/podpaste">GitHub</a></nav>
+    <fieldset class="theme"><legend>Colours</legend>
+      <label><input type="radio" name="theme" id="theme-auto" autocomplete="off" checked>Auto</label>
+      <label><input type="radio" name="theme" id="theme-light" autocomplete="off">Light</label>
+      <label><input type="radio" name="theme" id="theme-dark" autocomplete="off">Dark</label>
+    </fieldset>
+  </div>
 </header>
 <main>
   <div class="intro">
@@ -40,27 +76,55 @@ kubectl get events"></textarea>
     </section>
     <section class="output" aria-labelledby="out-title">
       <div class="bar">
-        <h2 id="out-title">What it shows</h2>
-        <button id="share" type="button" hidden>Copy masked report</button>
+        <h2 id="out-title">Recorder</h2>
+        <button id="share" type="button" hidden>Share a masked report</button>
       </div>
-      <div id="report" aria-live="polite"></div>
+      <div id="recorder"></div>
+      <div id="report"></div>
     </section>
   </div>
   <dialog id="preview" aria-labelledby="pv-title">
     <h2 id="pv-title">Check before you share</h2>
     <p id="pv-note"></p>
     <pre id="pv-text" tabindex="0"></pre>
-    <div class="bar"><button id="pv-copy" type="button" class="primary">Copy</button><button id="pv-close" type="button">Close</button><span id="pv-state" role="status"></span></div>
+    <div class="bar"><select id="pv-form" aria-label="Form of the report" autocomplete="off"><option value="txt">Plain text</option><option value="md">Markdown</option></select><button id="pv-copy" type="button" class="primary">Copy</button><button id="pv-save" type="button">Save as file</button><button id="pv-close" type="button">Close</button><span id="pv-state" role="status"></span></div>
   </dialog>
+  <div class="pair">
+  <section class="more" id="how">
+    <h2>How to find out why a pod is failing</h2>
+    <ol>
+      <li>Run <code>kubectl describe pod my-pod</code>, or ask someone who can, and paste all of it into the box. Add <code>kubectl logs my-pod --previous</code> if the container keeps crashing.</li>
+      <li>Read the cause line. The warning lights show which areas have a finding, and the tape shows the last run, the events and the state now.</li>
+      <li>Click a light, a mark on the tape or a line number to see where the answer comes from.</li>
+      <li>Run the command under "To confirm" before you change anything.</li>
+    </ol>
+    <h3>Who it is for</h3>
+    <p>Developers and operators who have the text but not the access, or not the time: output from a colleague, a ticket, a CI log, or a cluster they cannot reach from their laptop.</p>
+  </section>
   <section class="more" id="cli">
-    <h2>Command line</h2>
-    <p>The same rules run in a terminal. It is one file and needs Node.js 20 or newer. It reads text only and never contacts a cluster.</p>
+    <h2>Use it in a terminal</h2>
+    <p>The same rules run as a command line tool. It is one file and needs Node.js 20 or newer. It reads text only and never contacts a cluster.</p>
     <pre><code>curl -fsSLO https://ragnar-lothbrok.github.io/podpaste/podpaste.mjs
 kubectl describe pod my-pod | node podpaste.mjs</code></pre>
   </section>
+  </div>
+  <section class="more" id="questions">
+    <h2>Common questions</h2>
+    <h3>What does CrashLoopBackOff mean?</h3>
+    <p>The container starts, stops, and Kubernetes waits a little longer before each new try. It is a symptom and not the cause. The cause is in the exit code of the last run, in the events, or in the log of the run before.</p>
+    <h3>Does exit code 137 always mean out of memory?</h3>
+    <p>No. 137 means the process was killed from outside. If the reason says OOMKilled, it went over its memory limit. A failed liveness probe, or a stop that took too long, ends with the same code.</p>
+    <h3>Why is my pod stuck in Pending?</h3>
+    <p>Most often no node can take it: not enough free CPU or memory, a taint the pod does not tolerate, or a volume or node rule that fits nowhere. The FailedScheduling event counts the nodes for each reason.</p>
+    <h3>What is the difference between ErrImagePull and ImagePullBackOff?</h3>
+    <p>ErrImagePull is a pull that just failed. ImagePullBackOff is the wait before the next try. Both have the same causes: a wrong name or tag, missing credentials, or a registry that cannot be reached.</p>
+    <h3>Is it safe to paste kubectl output here?</h3>
+    <p>The text stays in this browser tab. The page makes no requests with it and stores nothing, and the browser is told to block any connection. Mask a report before you share it, and read it first, because masking can miss things.</p>
+  </section>
   <section class="more" id="rules-list">
-    <h2>Rules <span id="rule-count"></span></h2>
-    <dl id="rules"></dl>
+    <h2>What it can recognise: <!-- rule-count --> rules</h2>
+    <p>Each rule looks for wording that Kubernetes itself prints. The <a href="docs/rules.html">rule list</a> has the same rules with links to the Kubernetes documentation.</p>
+    <dl id="rules"><!-- rules --></dl>
   </section>
 </main>
 <footer><p>MIT licence. Meanings come from the Kubernetes documentation, which is linked from each answer. The rules can be wrong or incomplete, so confirm before you change anything.</p></footer>

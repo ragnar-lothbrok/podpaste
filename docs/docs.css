@@ -1,43 +1,25 @@
-:root {
-  color-scheme: light dark;
-  --bg: #f4f6f5; --panel: #ffffff; --ink: #18211f; --soft: #55625f; --line: #d3dbd8;
-  --accent: #1f5f5b; --mark: #e4efec; --code: #eef2f0;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #111716; --panel: #19211f; --ink: #e4ebe8; --soft: #a2b0ac; --line: #33403d; --accent: #86c9c1; --mark: #21332f; --code: #0d1211; }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
-header, main, footer { max-width: 980px; margin: 0 auto; padding: 0 24px; }
-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; padding-block: 18px; border-bottom: 1px solid var(--line); }
-.brand { font-weight: 650; font-size: 1.1rem; color: inherit; text-decoration: none; }
-.brand span { color: var(--soft); font-weight: 400; }
-nav { display: flex; gap: 6px 20px; flex-wrap: wrap; }
-a { color: var(--accent); text-underline-offset: 3px; }
-nav a { padding: 6px 0; }
-nav a[aria-current] { color: var(--ink); font-weight: 600; text-decoration: none; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The docs pages. Colours, type and spacing come from theme.css, which the page shares. */
+main, footer { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
 main { padding-block: 32px 16px; }
 main > * { min-width: 0; }
-h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 12px; text-wrap: balance; }
-h2 { font-size: 1.3rem; line-height: 1.3; margin: 44px 0 10px; }
-h3 { font-size: 1.05rem; margin: 28px 0 6px; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.05; margin: 0 0 12px; text-wrap: balance; }
+h2 { font-size: 1.625rem; line-height: 1.3; margin: 44px 0 10px; }
+h3 { font-size: 1.1875rem; margin: 28px 0 6px; }
 p, ul, ol { margin: 0 0 14px; max-width: 72ch; }
 li { margin-bottom: 4px; }
 .lead { font-size: 1.125rem; color: var(--soft); }
 code, pre { font-family: var(--mono); font-size: .8125rem; }
 :not(pre) > code { background: var(--code); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
-pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; overflow-x: auto; line-height: 1.5; margin: 0 0 16px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; margin: 16px 0; padding: 0; list-style: none; max-width: none; }
-.cards li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 0; }
+pre { background: var(--face); color: var(--face-ink); border: 1px solid var(--face-line); border-radius: var(--r); padding: 14px; overflow-x: auto; line-height: 1.5; margin: 0 0 16px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 40px; margin: 16px 0; padding: 0; list-style: none; max-width: none; }
+.cards li { border-top: 3px solid var(--case); padding: 10px 0 16px; margin: 0; }
 .cards strong { display: block; margin-bottom: 4px; }
 .cards span { color: var(--soft); font-size: .9375rem; }
-.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 16px 0; padding: 0; list-style: none; max-width: none; counter-reset: step; }
-.flow li { flex: 1 1 150px; background: var(--mark); border-radius: 8px; padding: 12px 14px; margin: 0; font-size: .9375rem; counter-increment: step; }
-.flow li::before { content: counter(step); display: block; font: 600 .8125rem var(--mono); color: var(--accent); margin-bottom: 2px; }
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 2px; margin: 16px 0; padding: 0; list-style: none; max-width: none; counter-reset: step; }
+.flow li { flex: 1 1 150px; background: var(--face); color: var(--face-ink); border-top: 3px solid var(--ok); padding: 12px 14px; margin: 0; font-size: .9375rem; counter-increment: step; }
+.flow li::before { content: counter(step); display: block; font: 600 .8125rem var(--mono); color: var(--face-soft); margin-bottom: 2px; }
 .flow strong { display: block; }
-.scroll { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.scroll { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
 table { border-collapse: collapse; width: 100%; font-size: .9375rem; }
 th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 tbody tr:last-child td { border-bottom: 0; }
@@ -47,13 +29,12 @@ td code { white-space: nowrap; background: none; border: 0; padding: 0; }
 .steps { padding-left: 22px; max-width: none; }
 .steps li { margin-bottom: 14px; }
 .steps pre { margin: 8px 0; }
-.diagram { display: block; width: 100%; max-width: 1120px; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+.diagram { display: block; width: 100%; max-width: 1120px; height: auto; border: 1px solid var(--line); border-radius: var(--r); }
 kbd { font: .8125rem var(--mono); background: var(--code); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 6px; }
-.note { background: var(--mark); border-radius: 8px; padding: 12px 16px; max-width: 72ch; }
+.note { background: var(--mark); border-radius: var(--r); padding: 12px 16px; max-width: 72ch; }
 footer { padding-block: 24px 40px; color: var(--soft); font-size: .875rem; border-top: 1px solid var(--line); margin-top: 40px; }
 @media (max-width: 640px) {
-  header, main, footer { padding-inline: 16px; }
-  nav a { padding: 10px 0; }
+  main, footer { padding-inline: 16px; }
   /* Tables become stacked blocks, so nothing needs sideways scrolling. */
   table, tbody, tr, td { display: block; }
   thead { display: none; }

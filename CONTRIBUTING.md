@@ -33,13 +33,16 @@ Everything runs with `npm test`, after `npm run build`. Without a build, the tes
 
 | File | What it checks |
 |---|---|
+| `test/relate.test.ts` | Which findings explain each other, and the Markdown report, also with text that tries to break out of it |
+| `test/package.test.ts` | The npm package: it is packed, unpacked in an empty folder and used from there |
 | `test/rules.test.ts` | Every rule against the texts in `test/cases.ts`: each must match, each near miss must not. Also that evidence is quoted exactly and that commands which change the cluster are marked |
 | `test/parse.test.ts` | Input formats, old and new layouts, mixed pastes, broken and oversized input |
 | `test/mask.test.ts` | What masking hides and what it keeps |
 | `test/cli.test.ts` | Options, output and exit codes of the command line tool |
 | `test/samples.test.ts` | The expected answers for every file in `samples/`, and that the page offers each sample. Samples are written by `node scripts/samples.ts`, and the page takes its list from `scripts/build.mjs` |
 | `test/docs.test.ts` | That the docs match the code: rule list, options, exports and the report schema |
-| `test/page.test.ts` | The built page in real Chrome: every sample, line jumps, the pod summary, masking, pasted markup staying text, no stored data and no requests |
+| `test/web.test.ts` | What the warning lights and the tape show, and the titles, descriptions and preview picture of every page |
+| `test/page.test.ts` | The built page in real Chrome: every sample, line jumps, the pod summary, masking, pasted markup staying text, the theme switch, text contrast, widths from 360 to 1440, no stored data and no requests |
 | `test/built.test.ts` | That the built command line file runs on its own and the built page loads nothing from other sites |
 
 To run one file:
@@ -50,7 +53,7 @@ node --test test/rules.test.ts
 
 `npm run check` checks the types. There is no separate lint step.
 
-The page tests use the Chrome that is already on your machine, in headless mode with a throwaway profile. Without Chrome they are skipped, and CI runs them. Set `CHROME_PATH` if yours is in an unusual place. If you change how the page looks, also open it with `npm run dev` at a desktop and a phone width.
+The page tests use the Chrome that is already on your machine, in headless mode with a throwaway profile. Without Chrome they are skipped, and CI runs them. Set `CHROME_PATH` if yours is in an unusual place. If you change how the page looks, also open it with `npm run dev` at a desktop and a phone width, then run `npm run shots` to retake the pictures.
 
 The diagrams in `docs/diagrams/` are described in `scripts/diagrams.ts`, and `npm run docs` writes both the `.drawio` and the `.svg` files. Change them there and not in draw.io, or the next run overwrites your change.
 
@@ -134,3 +137,21 @@ If you find that something private was posted by mistake, say so in the issue so
 ## Security
 
 Some problems could expose someone's data, such as a masking gap with wide effect or a way to make the page run pasted text as code. Please do not post the details of such a problem in a public issue. If the repository's Security tab offers "Report a vulnerability", use that. Otherwise open an issue that only says you have found a security problem, and the maintainer will arrange a private way to share the details.
+
+## Publishing to npm
+
+podpaste is not on npm, and `"private": true` in `package.json` stops anyone from publishing it by accident. The package itself is ready and tested, but nobody has published it yet, so the steps after the second one are untested. Only the owner of the repository should do this.
+
+1. Try the package on your own machine first:
+
+   ```bash
+   npm pack
+   npm install -g ./podpaste-0.3.0.tgz
+   podpaste samples/oom-killed.txt
+   ```
+
+2. Remove it again with `npm uninstall -g podpaste`, and delete the `.tgz` file.
+3. Check that the name `podpaste` is free on npm, or pick a name with your own scope. Set it in `package.json`.
+4. Remove the line `"private": true` from `package.json`.
+5. Sign in with `npm login`, then run `npm publish`. It builds the package first, which needs Node.js 24.
+6. Replace "It is not on npm" in the README with the install command.

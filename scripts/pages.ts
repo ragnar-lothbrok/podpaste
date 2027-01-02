@@ -13,7 +13,7 @@ export const index = (ruleCount: number) => `<h1>Why is this pod failing?</h1>
 
 <h2>What it does</h2>
 <ul class="cards">
-  <li><strong>Reads what you have</strong><span>describe output, pod YAML or JSON, events, the pod list and container logs, alone or pasted together. Also describe output and YAML of Jobs, CronJobs and Deployments.</span></li>
+  <li><strong>Reads what you have</strong><span>describe output, pod YAML or JSON, events, the pod list and container logs, alone or pasted together. Also the Jobs, Deployments, Services, volume claims, autoscalers and nodes around the pod.</span></li>
   <li><strong>Shows its evidence</strong><span>Every answer quotes the input lines it rests on, with line numbers.</span></li>
   <li><strong>Says how sure it is</strong><span>Each answer has a confidence level and the reason. Exit code 137 alone is not called an out-of-memory kill.</span></li>
   <li><strong>Gives the next step</strong><span>A command to confirm the answer, and a common fix where there is one. Anything that changes the cluster is marked.</span></li>
@@ -92,8 +92,8 @@ cd podpaste</code></pre></li>
 <h2>What it does not do</h2>
 <ul>
   <li>It only knows what you paste. Events usually expire after about an hour.</li>
-  <li>It explains failing pods, Jobs, CronJobs and stuck rollouts. It does not check Services, Ingress, DNS or autoscaling.</li>
-  <li>Log rules look for common English error text of Python, Node.js, Java and Go programs. Other languages and formats will not match.</li>
+  <li>It looks for known problems. It does not check whether the application gives right answers, and it cannot test a network connection or a name lookup.</li>
+  <li>Log rules look for common English error text of Python, Node.js, Java, Go, Ruby, PHP, .NET and Rust programs. Other languages and formats will not match.</li>
   <li>The test text was written by hand from the message formats in the Kubernetes source (1.18, 1.24 and 1.31), not recorded from live clusters.</li>
 </ul>
 <p>If you can reach the cluster, a tool that queries it directly can look up things that podpaste cannot.</p>`;
@@ -106,11 +106,12 @@ export const reference = `<h1>Reference</h1>
   <thead><tr><th>Shown as</th><th>What it is</th><th>What is read from it</th></tr></thead>
   <tbody>
     <tr><td><code>describe</code></td><td><code>kubectl describe pod</code></td><td>Status, containers, states, exit codes, probes, memory limit and events.</td></tr>
-    <tr><td><code>describe</code></td><td><code>kubectl describe job</code>, <code>cronjob</code> or <code>deployment</code></td><td>A few status lines, such as the backoff limit, the schedule and the replica counts, the conditions of a Deployment, and the events. Other kinds of object: only their events.</td></tr>
-    <tr><td><code>yaml</code>, <code>json</code></td><td><code>kubectl get pod -o yaml</code> or <code>-o json</code>, also lists and Event objects</td><td>The same, plus status messages that describe leaves out. Job, CronJob and Deployment objects are read for their settings and conditions. Other kinds are skipped and named.</td></tr>
-    <tr><td><code>events</code></td><td><code>kubectl get events</code>, or the Events part of a describe</td><td>Reason, message and the pod, Job, CronJob or Deployment each event belongs to.</td></tr>
+    <tr><td><code>describe</code></td><td><code>kubectl describe</code> of a Job, CronJob, Deployment, StatefulSet, DaemonSet, ReplicaSet, Service, Ingress, PersistentVolumeClaim, HorizontalPodAutoscaler or Node</td><td>A few status lines, such as the backoff limit, the replica counts or the endpoints, the conditions that report a problem, and the events. Other kinds of object: only their events.</td></tr>
+    <tr><td><code>yaml</code>, <code>json</code></td><td><code>kubectl get pod -o yaml</code> or <code>-o json</code>, also lists and Event objects</td><td>The same, plus status messages that describe leaves out. The kinds in the row above are read for their settings and conditions, except an Ingress, whose YAML does not say whether its Services exist. Other kinds are skipped and named.</td></tr>
+    <tr><td><code>events</code></td><td><code>kubectl get events</code>, or the Events part of a describe</td><td>Reason, message and the pod or other object each event belongs to.</td></tr>
     <tr><td><code>pod table</code></td><td><code>kubectl get pods</code></td><td>The STATUS column.</td></tr>
-    <tr><td><code>logs</code></td><td>Anything else</td><td>Searched for connection errors and for common start-up errors of Python, Node.js, Java and Go programs. A pasted <code>kubectl logs my-pod -c name</code> line ties the log to that pod and container.</td></tr>
+    <tr><td><code>object table</code></td><td><code>kubectl get</code> of services, pvc, nodes or hpa</td><td>The type and external address, the status, or the targets.</td></tr>
+    <tr><td><code>logs</code></td><td>Anything else</td><td>Searched for connection, login and certificate errors and for common start-up errors of Python, Node.js, Java, Go, Ruby, PHP, .NET and Rust programs. A pasted <code>kubectl logs my-pod -c name</code> line ties the log to that pod and container.</td></tr>
   </tbody>
 </table></div>
 <p>Several outputs can be pasted together in any order, with shell prompts and code fences in between. Terminal colours and Windows line ends are removed first.</p>
@@ -124,6 +125,8 @@ node podpaste.mjs [options] [file ...]</code></pre>
   <tbody>
     <tr><td><code>--share</code></td><td>Masks likely secrets, IP addresses, private host names and registry names in the output. Masking can miss things.</td></tr>
     <tr><td><code>--json</code></td><td>Prints the report as JSON instead of text.</td></tr>
+    <tr><td><code>--markdown</code></td><td>Prints the report as Markdown, for a ticket or a pull request. Your text stays inside code blocks, so it cannot add links or formatting.</td></tr>
+    <tr><td><code>--pod NAME</code></td><td>Shows one pod only, with what explains its problem. Use <code>shop/web-1</code> when two namespaces have a pod of that name.</td></tr>
     <tr><td><code>--summary</code></td><td>Prints one line per pod and leaves out the details of each finding. Useful when a whole namespace was pasted.</td></tr>
     <tr><td><code>--fail-on-cause</code></td><td>Exits with code 3 when a likely cause was found. See the exit codes below.</td></tr>
     <tr><td><code>--rules</code></td><td>Lists the rule ids with one line each.</td></tr>
@@ -135,7 +138,7 @@ node podpaste.mjs [options] [file ...]</code></pre>
   <thead><tr><th>Exit code</th><th>Meaning</th></tr></thead>
   <tbody>
     <tr><td><code>0</code></td><td>The text was read. This is also the code when a problem was found, and when no rule matched.</td></tr>
-    <tr><td><code>2</code></td><td>Nothing could be read: empty input, a missing file or an unknown option.</td></tr>
+    <tr><td><code>2</code></td><td>Nothing could be read: empty input, a missing file, an unknown option, or a pod for <code>--pod</code> that is not in the text.</td></tr>
     <tr><td><code>3</code></td><td>Only with <code>--fail-on-cause</code>: at least one finding is a likely cause with high or medium confidence, and it is not about a pod that is running and ready now. Clues, such as a bare exit code or a stuck rollout, do not count.</td></tr>
   </tbody>
 </table></div>
@@ -168,6 +171,7 @@ node podpaste.mjs [options] [file ...]</code></pre>
     <tr><td><code>evidence</code></td><td>array</td><td>The input lines it rests on: <code>source</code>, <code>line</code> (counted from 1) and <code>text</code>, copied as it is.</td></tr>
     <tr><td><code>next</code></td><td>array</td><td>Commands to confirm: <code>run</code>, <code>why</code> and <code>changesCluster</code>.</td></tr>
     <tr><td><code>fixes</code></td><td>array</td><td>Possible fixes: <code>kind</code> (<code>yaml</code> or <code>command</code>), <code>body</code>, <code>why</code> and <code>changesCluster</code>.</td></tr>
+    <tr><td><code>explainedBy</code></td><td>array, optional</td><td>Other findings in the same report that most likely explain this one: <code>rule</code>, <code>title</code> and <code>pod</code> or <code>object</code>. For example, a stuck rollout is explained by the image its new pods cannot pull.</td></tr>
     <tr><td><code>docs</code></td><td>array</td><td>Documentation links: <code>label</code> and <code>url</code>.</td></tr>
   </tbody>
 </table></div>
@@ -190,6 +194,9 @@ console.log(renderText(maskReport(report, text)));</code></pre>
     <tr><td><code>maskReport(report, input)</code></td><td>Returns a copy of the report with likely private values replaced. It needs the full input, because a value may look private in one place only.</td></tr>
     <tr><td><code>renderText(report, paint?)</code></td><td>Returns the report as plain text. <code>paint</code> can add terminal colours.</td></tr>
     <tr><td><code>renderText(report, paint, { summaryOnly: true })</code></td><td>The same, with one line per pod and no details.</td></tr>
+    <tr><td><code>renderMarkdown(report)</code></td><td>Returns the report as Markdown. Pasted text stays inside code blocks.</td></tr>
+    <tr><td><code>onlyPod(report, name)</code></td><td>The part of the report about one pod, with what explains it. <code>undefined</code> when the text has no such pod. <code>name</code> can be <code>shop/web-1</code>.</td></tr>
+    <tr><td><code>place(finding)</code></td><td>What a finding is about, for example <code>pod web-1, container app</code>.</td></tr>
     <tr><td><code>podSummary(report)</code></td><td>Returns one row per named pod: pods with findings first, then pods that are not healthy and not explained, then healthy ones. The page and the text output both use it.</td></tr>
     <tr><td><code>isAbout(finding, pod)</code></td><td>Says whether a finding belongs to an entry of <code>pods</code>. It compares the name and the namespace.</td></tr>
     <tr><td><code>SUMMARY_FROM</code></td><td>The number of pods, 4, from which the summary is shown without being asked for.</td></tr>

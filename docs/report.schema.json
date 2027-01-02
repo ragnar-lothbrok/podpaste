@@ -69,6 +69,7 @@
             "json",
             "events",
             "pod table",
+            "object table",
             "logs"
           ]
         },
@@ -280,6 +281,38 @@
               }
             }
           }
+        },
+        "explainedBy": {
+          "type": "array",
+          "description": "Other findings in this report that most likely explain this one.",
+          "items": {
+            "$ref": "#/$defs/related"
+          }
+        }
+      }
+    },
+    "related": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule",
+        "title"
+      ],
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "pod": {
+          "type": "string"
+        },
+        "object": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
         }
       }
     }

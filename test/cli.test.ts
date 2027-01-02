@@ -121,3 +121,28 @@ test('input that arrives slowly and in pieces is read to the end', async () => {
   assert.equal(status, 0);
   assert.equal(JSON.parse(out).findings[0].rule, 'oom-killed');
 });
+
+test('--markdown prints a report for a ticket, and warns on the other stream', () => {
+  const r = cli(['--markdown'], text);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^# podpaste: why pod api-6d5f9c7b8-m2xkq is failing\n\n## 1\. Container was killed for running out of memory\n/);
+  assert.match(r.stderr, /--share/);
+  assert.equal(cli(['--markdown', '--share'], text).stderr, '');
+  assert.equal(cli(['--markdown', '--json'], text).status, 2);
+  assert.equal(cli(['--markdown', '--fail-on-cause'], text).status, 3);
+});
+
+test('--pod shows one pod, with the namespace when it is given', () => {
+  const two = `${describePod({ name: 'web-1', containers: [crashed(137, 'OOMKilled')] })}\n${describePod({ name: 'web-2', containers: [crashed(127)] })}`;
+  const only = (args: string[]) => JSON.parse(cli([...args, '--json'], two).stdout) as { findings: { pod: string }[]; pods: { name: string }[] };
+  for (const args of [['--pod', 'web-2'], ['--pod=web-2'], ['--pod', 'shop/web-2']]) {
+    const r = only(args);
+    assert.deepEqual(r.pods.map((p) => p.name), ['web-2']);
+    assert.ok(r.findings.length && r.findings.every((f) => f.pod === 'web-2'));
+  }
+  const missing = cli(['--pod', 'staging/web-2'], two);
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /no pod named staging\/web-2\. It has: web-1, web-2/);
+  assert.equal(cli(['--pod'], two).status, 2);
+  assert.equal(cli(['--pod', '--json'], two).status, 2);
+});

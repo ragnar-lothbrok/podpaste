@@ -5,13 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Overview - podpaste docs</title>
+<title>Kubernetes pod troubleshooting guide | podpaste docs</title>
+<meta name="description" content="How to find out why a Kubernetes pod is failing from kubectl output alone: what podpaste reads, how it decides, an example answer and a local set-up.">
+<link rel="canonical" href="https://ragnar-lothbrok.github.io/podpaste/docs/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="podpaste">
+<meta property="og:title" content="Kubernetes pod troubleshooting guide | podpaste docs">
+<meta property="og:description" content="How to find out why a Kubernetes pod is failing from kubectl output alone: what podpaste reads, how it decides, an example answer and a local set-up.">
+<meta property="og:url" content="https://ragnar-lothbrok.github.io/podpaste/docs/">
+<meta property="og:image" content="https://ragnar-lothbrok.github.io/podpaste/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The podpaste recorder panel: one cause line, twelve warning lights and a timeline of the crash">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Kubernetes pod troubleshooting guide | podpaste docs">
+<meta name="twitter:description" content="How to find out why a Kubernetes pod is failing from kubectl output alone: what podpaste reads, how it decides, an example answer and a local set-up.">
+<meta name="twitter:image" content="https://ragnar-lothbrok.github.io/podpaste/preview.png">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../theme.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
-<header>
-  <a class="brand" href="index.html">podpaste <span>docs</span></a>
+<header class="case">
+  <div>
+  <a class="brand" href="index.html"><img src="../icon.svg" alt="" width="32" height="32">podpaste <span>docs</span></a>
   <nav aria-label="Docs">
     <a href="index.html" aria-current="page">Overview</a>
     <a href="index.html#run-locally">Run it locally</a>
@@ -20,6 +37,12 @@
     <a href="../">Open the tool</a>
     <a href="https://github.com/ragnar-lothbrok/podpaste">GitHub</a>
   </nav>
+    <fieldset class="theme"><legend>Colours</legend>
+      <label><input type="radio" name="theme" id="theme-auto" autocomplete="off" checked>Auto</label>
+      <label><input type="radio" name="theme" id="theme-light" autocomplete="off">Light</label>
+      <label><input type="radio" name="theme" id="theme-dark" autocomplete="off">Dark</label>
+    </fieldset>
+  </div>
 </header>
 <main>
 <h1>Why is this pod failing?</h1>
@@ -35,11 +58,11 @@
 
 <h2>What it does</h2>
 <ul class="cards">
-  <li><strong>Reads what you have</strong><span>describe output, pod YAML or JSON, events, the pod list and container logs, alone or pasted together. Also describe output and YAML of Jobs, CronJobs and Deployments.</span></li>
+  <li><strong>Reads what you have</strong><span>describe output, pod YAML or JSON, events, the pod list and container logs, alone or pasted together. Also the Jobs, Deployments, Services, volume claims, autoscalers and nodes around the pod.</span></li>
   <li><strong>Shows its evidence</strong><span>Every answer quotes the input lines it rests on, with line numbers.</span></li>
   <li><strong>Says how sure it is</strong><span>Each answer has a confidence level and the reason. Exit code 137 alone is not called an out-of-memory kill.</span></li>
   <li><strong>Gives the next step</strong><span>A command to confirm the answer, and a common fix where there is one. Anything that changes the cluster is marked.</span></li>
-  <li><strong>Same text, same answer</strong><span>58 fixed rules, each linked to the Kubernetes documentation. See the <a href="rules.html">rule list</a>.</span></li>
+  <li><strong>Same text, same answer</strong><span>73 fixed rules, each linked to the Kubernetes documentation. See the <a href="rules.html">rule list</a>.</span></li>
   <li><strong>Copes with a whole namespace</strong><span>From four pods on, a summary lists the failing pods first, with one line each, and counts the healthy ones.</span></li>
   <li><strong>Masks before sharing</strong><span>Likely secrets, addresses, private hosts and registries are replaced before you copy a report. Masking can miss things.</span></li>
 </ul>
@@ -114,8 +137,8 @@ cd podpaste</code></pre></li>
 <h2>What it does not do</h2>
 <ul>
   <li>It only knows what you paste. Events usually expire after about an hour.</li>
-  <li>It explains failing pods, Jobs, CronJobs and stuck rollouts. It does not check Services, Ingress, DNS or autoscaling.</li>
-  <li>Log rules look for common English error text of Python, Node.js, Java and Go programs. Other languages and formats will not match.</li>
+  <li>It looks for known problems. It does not check whether the application gives right answers, and it cannot test a network connection or a name lookup.</li>
+  <li>Log rules look for common English error text of Python, Node.js, Java, Go, Ruby, PHP, .NET and Rust programs. Other languages and formats will not match.</li>
   <li>The test text was written by hand from the message formats in the Kubernetes source (1.18, 1.24 and 1.31), not recorded from live clusters.</li>
 </ul>
 <p>If you can reach the cluster, a tool that queries it directly can look up things that podpaste cannot.</p>

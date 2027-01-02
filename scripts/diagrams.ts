@@ -9,10 +9,10 @@ interface Edge { from: [string, number, number]; to: [string, number, number]; v
 export interface Diagram { title: string; w: number; h: number; groups?: Group[]; boxes: Box[]; edges: Edge[] }
 
 const LOOK: Record<Kind, { fill: string; line: string }> = {
-  main: { fill: '#d9ece8', line: '#1f5f5b' }, plain: { fill: '#ffffff', line: '#5d6f6b' }, outside: { fill: '#f3f3f3', line: '#8a8a8a' },
+  main: { fill: '#fddcc6', line: '#a63a06' }, plain: { fill: '#ffffff', line: '#4d5457' }, outside: { fill: '#f3f3f3', line: '#8a8a8a' },
 };
-const INK = '#18211f';
-const SOFT = '#4b5a56';
+const INK = '#16191b';
+const SOFT = '#4d5457';
 const ROW = 18;
 const listed = (id: string, x: number, y: number, w: number, lines: string[], kind: Kind = 'plain'): Box => ({ id, x, y, w, h: 40 + lines.length * ROW, title: id, lines, kind, fields: true });
 
@@ -87,7 +87,7 @@ export const dataModel: Diagram = {
     listed('StateInfo', 550, 290, 175, ['kind', 'reason', 'message', 'exitCode']),
     listed('Rule', 550, 470, 175, ['id', 'title', 'about', 'docs', 'check'], 'main'),
     listed('Report', 800, 30, 185, ['tool', 'version', 'detected', 'pods', 'findings', 'askFor', 'notes'], 'main'),
-    listed('Finding', 800, 250, 185, ['rule', 'title', 'role', 'pod', 'namespace', 'container', 'object', 'explanation', 'confidence', 'evidence', 'next', 'fixes', 'docs']),
+    listed('Finding', 800, 250, 185, ['rule', 'title', 'role', 'pod', 'namespace', 'container', 'object', 'explanation', 'confidence', 'evidence', 'next', 'fixes', 'docs', 'explainedBy']),
     listed('ReportPod', 1055, 30, 165, ['name', 'namespace', 'status', 'healthyNow', 'findings', 'top']),
     listed('Evidence', 1055, 225, 165, ['source', 'line', 'text']),
     listed('Command', 1055, 345, 165, ['run', 'why', 'changesCluster']),
@@ -123,7 +123,7 @@ export function svg(d: Diagram): string {
   const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${d.w} ${d.h}" width="${d.w}" height="${d.h}" role="img" aria-label="${esc(d.title)}" font-family="Helvetica, Arial, sans-serif">`,
     `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="${SOFT}"/></marker></defs>`,
     `<rect width="${d.w}" height="${d.h}" fill="#ffffff"/>`];
-  for (const g of d.groups ?? []) out.push(`<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="8" fill="#f6f9f8" stroke="#a9b8b4"/>`, `<text x="${g.x + 14}" y="${g.y + 24}" font-size="14" font-weight="bold" fill="${SOFT}">${esc(g.title)}</text>`);
+  for (const g of d.groups ?? []) out.push(`<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="8" fill="#f4f4ef" stroke="#b9beb8"/>`, `<text x="${g.x + 14}" y="${g.y + 24}" font-size="14" font-weight="bold" fill="${SOFT}">${esc(g.title)}</text>`);
   for (const e of d.edges) {
     const all = [point(d, e.from), ...(e.via ?? []), point(d, e.to)];
     out.push(`<polyline points="${all.map((p) => p.map((n) => +n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${SOFT}" stroke-width="1.5"${e.dashed ? ' stroke-dasharray="6 4"' : ''} marker-end="url(#arrow)"/>`);
@@ -146,7 +146,7 @@ export function drawio(d: Diagram): string {
   const cells: string[] = [];
   const shape = (id: string, value: string, style: string, b: { x: number; y: number; w: number; h: number }) =>
     cells.push(`<mxCell id="${id}" value="${esc(value)}" style="${style}" vertex="1" parent="1"><mxGeometry x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" as="geometry"/></mxCell>`);
-  (d.groups ?? []).forEach((g, i) => shape(`group-${i}`, g.title, `rounded=1;arcSize=2;html=1;fillColor=#f6f9f8;strokeColor=#a9b8b4;fontColor=${SOFT};fontStyle=1;fontSize=14;verticalAlign=top;align=left;spacingLeft=8;spacingTop=4;`, g));
+  (d.groups ?? []).forEach((g, i) => shape(`group-${i}`, g.title, `rounded=1;arcSize=2;html=1;fillColor=#f4f4ef;strokeColor=#b9beb8;fontColor=${SOFT};fontStyle=1;fontSize=14;verticalAlign=top;align=left;spacingLeft=8;spacingTop=4;`, g));
   for (const b of d.boxes) {
     const { fill, line } = LOOK[b.kind ?? 'plain'];
     const base = `html=1;whiteSpace=wrap;fillColor=${fill};strokeColor=${line};fontColor=${INK};strokeWidth=1.5;${b.kind === 'outside' ? 'dashed=1;' : ''}`;

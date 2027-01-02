@@ -17,16 +17,21 @@ function inLog(ctx: Context, re: RegExp) {
 
 const text = (ctx: Context, hits: Span[]) => hits.map((s) => ctx.lines[s[0]].text).join('\n');
 
-const MISSING_CODE = /ModuleNotFoundError: No module named|ImportError: (?:cannot import name|No module named)|Cannot find module '|ERR_MODULE_NOT_FOUND|java\.lang\.(?:ClassNotFoundException|NoClassDefFoundError)|Could not find or load main class|Unable to access jarfile|cannot find package "/;
+const MISSING_CODE = /ModuleNotFoundError: No module named|ImportError: (?:cannot import name|No module named)|Cannot find module '|ERR_MODULE_NOT_FOUND|java\.lang\.(?:ClassNotFoundException|NoClassDefFoundError)|Could not find or load main class|Unable to access jarfile|cannot find package "|cannot load such file -- |Bundler::GemNotFound|Could not find \S+ in (?:any of the sources|locally installed gems)|Failed opening required '|Class "[^"]+" not found|Could not load file or assembly|You must install or update \.NET/;
 const PORT_TAKEN = /EADDRINUSE|bind: address already in use|Address already in use|\[Errno 98\]/;
 const OWN_MEMORY = /java\.lang\.OutOfMemoryError|JavaScript heap out of memory|fatal error: runtime: out of memory|(?:^|\s)MemoryError\b/;
-const CRASH = /(?:^|\s)panic: |Traceback \(most recent call last\)|Exception in thread "[^"]{1,80}"|(?:^|\s)Caused by: |UnhandledPromiseRejection|Uncaught \w{0,40}(?:Error|Exception)/;
+const CRASH = /(?:^|\s)panic: |Traceback \(most recent call last\)|Exception in thread "[^"]{1,80}"|(?:^|\s)Caused by: |UnhandledPromiseRejection|Uncaught \w{0,40}(?:Error|Exception)|^(?:\S+\s)?Unhandled exception\. |thread '[^']{1,80}' (?:\(\d+\) )?panicked at |:\d+:\s?in [`'][^']{1,80}': .*\(\w*(?:Error|Exception)\)/;
+/** Event texts can be pasted without their row. They are about the pull, not about the application. */
+const PULL = '^(?!.*(?:Failed to pull|pulling) image)';
+const LOGIN = /password authentication failed for user|Access denied for user '|Login failed for user|\b(?:WRONGPASS|NOAUTH)\b|MongoServerError: (?:Authentication failed|bad auth)|ORA-01017|SASL authentication failed/i;
+const CERTIFICATE = new RegExp(`${PULL}.*(?:x509: |CERTIFICATE_VERIFY_FAILED|self[- ]signed certificate|unable to verify the first certificate|unable to get local issuer certificate|PKIX path building failed|certificate has expired|ERR_TLS_CERT_ALTNAME_INVALID|remote certificate (?:is|was) (?:invalid|rejected))`, 'i');
+const SETTING = /[Ee]nvironment variables? ["'`]?[A-Za-z]\w+["'`]? (?:is |was |must be |has )?(?:not (?:set|defined|found|been set|provided)|required|missing|undefined|empty|set\b)|[Mm]issing (?:required )?(?:environment|env) var|[Rr]equired (?:environment|env) var|(?:^|[\s"'`])[A-Z][A-Z0-9]*_[A-Z0-9_]+["'`]? (?:is|was|must be|has) (?:not (?:set|defined|been set|provided)|required|missing|undefined|empty|set\b)/;
 
 export const logRules: Rule[] = [
   {
     id: 'log-code-missing',
     title: 'The application cannot find code it needs to start',
-    about: 'Missing module, class or jar errors from Python, Node.js, Java or Go in the logs.',
+    about: 'Missing module, class or package errors from Python, Node.js, Java, Go, Ruby, PHP or .NET in the logs.',
     docs: [docs.debugPods, docs.images],
     check: (ctx) => {
       const found = inLog(ctx, MISSING_CODE);
@@ -91,14 +96,76 @@ export const logRules: Rule[] = [
     },
   },
   {
+    id: 'log-login-refused',
+    title: 'A database or service refused the login',
+    about: 'Wrong user or password errors from PostgreSQL, MySQL, SQL Server, Oracle, MongoDB or Redis in the logs.',
+    docs: [docs.secret, docs.debugPods],
+    check: (ctx) => {
+      const found = inLog(ctx, LOGIN);
+      if (!found) return [];
+      return [{
+        container: found.failing?.c.name,
+        explanation: 'The application reached the other side, which answered and said no. So the network is fine and the user name, the password or the rights of that user are wrong. Common reasons: the Secret holds an old password, the value ends with a line break, or the user was never created in this environment. A pod reads a Secret into environment variables only when it starts, so it keeps the old value until it is restarted.',
+        confidence: found.confidence,
+        evidence: found.evidence,
+        next: [
+          ...found.more,
+          look(`kubectl get pod ${ctx.ref} -o jsonpath='{range .spec.containers[*].env[*]}{.name}{" "}{.valueFrom.secretKeyRef.name}{" "}{.valueFrom.secretKeyRef.key}{"\\n"}{end}'`, 'Shows which Secret and key each setting comes from. It does not print the values.'),
+        ],
+      }];
+    },
+  },
+  {
+    id: 'log-certificate-rejected',
+    title: 'The application does not trust a certificate',
+    about: 'TLS errors in the logs: an unknown issuer, a self-signed or expired certificate, or the wrong name.',
+    docs: [docs.secret, docs.debugPods],
+    check: (ctx) => {
+      const found = inLog(ctx, CERTIFICATE);
+      if (!found) return [];
+      const lines = text(ctx, found.hits);
+      const why = /expired|not yet valid/i.test(lines) ? 'The certificate is outside its dates. Renew it, and check the clock of the node if the dates look right.'
+        : /ALTNAME|not valid for|valid for .* not |NameMismatch|doesn't contain any IP SANs/i.test(lines) ? 'The certificate is for another name than the one the application calls. Use a name that is on the certificate.'
+          : 'The application does not know who issued the certificate. Small base images often have no list of trusted issuers, and a company or cluster issuer has to be added by hand.';
+      return [{
+        container: found.failing?.c.name,
+        explanation: `The connection was made, but the secure part failed. ${why} Turning the check off hides the problem and lets anyone in between read the traffic.`,
+        confidence: found.confidence,
+        evidence: found.evidence,
+        next: [...found.more, look('openssl s_client -connect <host>:<port> -servername <host> -showcerts', 'Runs where you can reach the service. Shows the issuer, the names and the dates of the certificate.')],
+      }];
+    },
+  },
+  {
+    id: 'log-setting-missing',
+    title: 'The application stopped because a setting is missing',
+    about: 'Log lines that say a required environment variable is not set.',
+    docs: [docs.usingConfigMap, docs.secret],
+    check: (ctx) => {
+      const found = inLog(ctx, SETTING);
+      if (!found) return [];
+      return [{
+        container: found.failing?.c.name,
+        explanation: 'The application says that it needs an environment variable that it did not get. Kubernetes does not check this, because it does not know what the application needs. Look for a name that is spelled differently, a variable set on another container of the pod, or a ConfigMap that lacks the key.',
+        confidence: found.confidence,
+        evidence: found.evidence,
+        next: [
+          ...found.more,
+          look(`kubectl get pod ${ctx.ref} -o jsonpath='{range .spec.containers[*]}{.name}{": "}{.env[*].name}{" "}{.envFrom[*].configMapRef.name}{"\\n"}{end}'`, 'Lists the names of the variables each container gets, without their values.'),
+        ],
+        fixes: [yaml('env:\n  - name: <THE_VARIABLE>\n    valueFrom:\n      configMapKeyRef:\n        name: <configmap>\n        key: <key>', 'Sets the variable from a ConfigMap. Use secretKeyRef for a password.')],
+      }];
+    },
+  },
+  {
     id: 'log-unhandled-error',
     title: 'The application crashed on an error it did not handle',
-    about: 'A Go panic, a Python traceback or an uncaught Java or Node.js exception in the logs.',
+    about: 'A Go or Rust panic, a Python traceback or an uncaught Java, Node.js, Ruby, PHP or .NET exception in the logs.',
     docs: [docs.debugPods, docs.failureReason],
     check: (ctx) => {
       const found = inLog(ctx, CRASH);
       // A rule that names the error says more than this one, so it stays quiet then.
-      if (!found || [MISSING_CODE, PORT_TAKEN, OWN_MEMORY].some((re) => inLog(ctx, re))) return [];
+      if (!found || [MISSING_CODE, PORT_TAKEN, OWN_MEMORY, LOGIN, CERTIFICATE, SETTING].some((re) => inLog(ctx, re))) return [];
       // A Python traceback ends with the line that names the error, so quote that line too.
       const extra: Span[] = [];
       for (const [i] of found.hits) {

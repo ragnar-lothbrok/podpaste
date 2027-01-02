@@ -83,11 +83,11 @@ test('docs pages load nothing from other sites and their links resolve', () => {
   assert.ok(pages.length >= 3);
   for (const file of pages) {
     const html = read(`docs/${file}`);
-    assert.doesNotMatch(html, /<script|<iframe|@import|<link[^>]+href="https?:|<img[^>]+src="https?:|url\(/, file);
+    assert.doesNotMatch(html, /<script|<iframe|@import|<link(?! rel="canonical")[^>]+href="https?:|<img[^>]+src="https?:|url\(/, file);
     for (const [, href] of html.matchAll(/href="([^"]+)"/g)) {
       if (/^https:\/\//.test(href)) continue;
       const [path, anchor] = href.split('#');
-      if (path === '../' || path === '../icon.svg') continue;
+      if (path === '../' || path === '../icon.svg' || path === '../theme.css') continue;
       const target = path || file;
       assert.ok(existsSync(`docs/${target}`), `${file}: ${href}`);
       if (anchor) assert.ok(read(`docs/${target}`).includes(`id="${anchor}"`), `${file}: ${href}`);
